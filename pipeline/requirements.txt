@@ -1,0 +1,5 @@
+feedparser>=6.0
+newspaper3k>=0.2.8
+trafilatura>=1.6
+transformers>=4.37
+torch>=2.0

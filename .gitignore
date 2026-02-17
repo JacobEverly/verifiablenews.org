@@ -1,0 +1,39 @@
+# Build artifacts
+target/
+Cargo.lock
+
+# Model weights (too large for git)
+*.safetensors
+*.bin
+methods/guest/src/weights/*.rs
+!methods/guest/src/weights/mod.rs
+
+# Profiling
+profile.pb
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Pipeline outputs
+pipeline/articles/
+pipeline/verified-summaries/
+
+# Website
+website/node_modules/
+website/.next/
+website/out/
+
+# OS
+.DS_Store
+
+# Business strategy docs (keep in private docs, not public repo)
+AI-BIAS-AUDITS.md
+AI-BIAS-LEGISLATION.md
+ENTERPRISE-USE-CASES.md
+USE-CASES.md
+VERIFIABLE-INFERENCE-COMPLETE.md
+research/
+docs/
