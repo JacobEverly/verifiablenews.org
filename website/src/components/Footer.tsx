@@ -24,7 +24,7 @@ export default function Footer() {
               About
             </Link>
             <a
-              href="https://github.com/jacobeverly/verifiable-inference"
+              href="https://github.com/boundless-xyz/verifiable-inference"
               target="_blank"
               rel="noopener noreferrer"
               className="text-sm text-zinc-500 hover:text-zinc-300 transition-colors"
