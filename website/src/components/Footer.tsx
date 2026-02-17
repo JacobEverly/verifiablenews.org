@@ -8,12 +8,12 @@ export default function Footer() {
           <div className="text-sm text-zinc-500">
             Verifiable AI News — Powered by{" "}
             <a
-              href="https://risczero.com"
+              href="https://boundless.xyz"
               target="_blank"
               rel="noopener noreferrer"
               className="text-zinc-400 hover:text-zinc-200 transition-colors"
             >
-              RISC Zero
+              Boundless
             </a>
           </div>
           <div className="flex items-center gap-6">

@@ -1,16 +1,32 @@
 # Verifiable Inference
 
-Zero-knowledge provable LLM inference using [RISC Zero](https://risczero.com). Run real language models inside the RISC Zero zkVM and generate cryptographic proofs that the inference was executed correctly -- no trust required.
+Cryptographically provable AI inference using [Boundless](https://boundless.xyz). Run real language models inside a zero-knowledge virtual machine and generate STARK proofs that the inference was executed correctly -- no trust required.
 
-This project demonstrates running **SmolLM2-135M** and **Qwen2.5-1.5B** inside the zkVM with full transformer forward passes, producing STARK proofs that attest to correct execution. All arithmetic uses integer fixed-point (no floating point), and all computation happens inside the zkVM's riscv32im guest environment.
+**Live demo:** [website-five-eta-46.vercel.app](https://website-five-eta-46.vercel.app)
 
-## Results
+## What This Is
+
+This project runs real transformer language models inside a RISC-V zero-knowledge VM (zkVM). Every operation -- every matmul, every attention head, every token prediction -- is recorded into a cryptographic execution trace. From that trace, a STARK proof is generated that anyone can verify in milliseconds.
+
+The proof guarantees three things:
+1. **Model identity** -- the specific model claimed is the one that actually ran
+2. **Input integrity** -- the input text matches the hash committed in the proof
+3. **Output integrity** -- the output is exactly what the model produced, unmodified
+
+Nobody -- not even the operator -- can alter the output after the fact without invalidating the proof.
+
+## Demo: Verifiable AI News
+
+The `website/` directory contains a live demo that summarizes news articles using Qwen2.5-0.5B running inside the zkVM. Each summary comes with a cryptographic proof that the claimed model processed the claimed article and produced the displayed output. The website is built with Next.js and deployed to Vercel.
+
+## Benchmarks
 
 | Model | Params | Tokens | Cycles | Exec Time | Est. Cost |
 |-------|--------|--------|--------|-----------|-----------|
-| TinyStories-656K | 656K | 1 | 6.8M | 56ms | $0.0005-0.0009 |
+| TinyStories-656K | 656K | 1 | 6.8M | 56ms | <$0.01 |
 | SmolLM2-135M | 135M | 100 | 121B | ~909s | $8.50-15.70 |
 | SmolLM2-135M (Freivalds) | 135M | 100 | 26.9B | ~277s | $1.89-3.49 |
+| **Qwen2.5-0.5B (Freivalds)** | **494M** | **100** | **~166B** | **~26 min** | **~$11-22** |
 | Qwen2.5-1.5B | 1.54B | 500 | ~7-8T | ~14-17h | $487-904 |
 
 Cost estimates assume Boundless proving at $0.07-0.13 per billion cycles.
@@ -18,207 +34,129 @@ Cost estimates assume Boundless proving at $0.07-0.13 per billion cycles.
 ## How It Works
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│                       HOST (x86/ARM)                      │
-│  1. Load model weights from .bin files                    │
-│  2. Serialize tokens + weights into zkVM environment      │
-│  3. Execute guest program inside R0VM                     │
-│  4. (Optional) Generate STARK proof via prover            │
-└────────────────────────┬─────────────────────────────────┘
-                         │ env::read()
-┌────────────────────────▼─────────────────────────────────┐
-│                     GUEST (riscv32im)                      │
-│  1. Read input tokens and model weights                   │
-│  2. Run full transformer forward pass (all layers)        │
-│  3. Predict next token via argmax over logits             │
-│  4. Commit (input_tokens, output_token) to journal        │
-└──────────────────────────────────────────────────────────┘
-                         │
-                         ▼
-┌──────────────────────────────────────────────────────────┐
-│                     VERIFIER (anyone)                      │
-│  Receipt proves: "SmolLM2-135M on these inputs produced   │
-│  this output token, and no computation was tampered with" │
-└──────────────────────────────────────────────────────────┘
+HOST (x86/ARM)
+  1. Load model weights from .bin files
+  2. Run native forward pass to generate Freivalds hints
+  3. Stream weights + hints into zkVM environment
+  4. Execute guest program inside R0VM
+  5. Generate STARK proof from execution trace
+          |
+          | env::read()
+          v
+GUEST (riscv32im, inside zkVM)
+  1. Read input tokens, weights, and Freivalds hints
+  2. Verify all matmuls via Freivalds algorithm
+  3. Run full transformer forward pass (24-30 layers)
+  4. Predict output tokens via verified argmax chain
+  5. Commit (input_hash, output_tokens, model_id) to journal
+          |
+          v
+VERIFIER (anyone)
+  Verify the STARK proof in milliseconds.
+  The receipt proves exactly what model ran, on what input,
+  and what output was produced.
 ```
 
-The guest program runs inside the zkVM -- a RISC-V virtual machine that records every instruction into a cryptographic execution trace. The host can then generate a STARK proof from this trace. Anyone with the proof (receipt) can verify that the computation was done correctly without re-executing it.
-
-## Architecture
-
-All models use **W8A32 quantization**: i8 weights (scale=64) with i32 activations (scale=256). Matmul accumulates in i64, then right-shifts by 6 (the weight scale). No floating-point operations exist anywhere in the guest code -- the riscv32im ISA has no FPU.
-
-Key components:
-- **RMS Norm**: Integer square root via Newton's method, normalized at ACT_SCALE=256
-- **RoPE**: Integer cos/sin via Taylor series with quadrant reduction, precomputed frequency denominators
-- **Attention**: Causal self-attention with GQA, integer softmax via lookup-table exp approximation
-- **MLP**: SiLU activation with piecewise linear sigmoid approximation
-- **Logits**: Tied embeddings, argmax over full vocab
-
-### Freivalds Optimization (4.5x speedup)
-
-For SmolLM2-135M, we implemented **batched Freivalds verification** that replaces direct matmul computation with probabilistic verification:
-
-1. The **host** runs a native forward pass (~773ms) and produces pre-truncation i64 matmul results as "hints"
-2. The **guest** verifies each hint using Freivalds' algorithm: instead of computing `Y = W * X`, it checks `W * (X * r) == Y * r (mod p)` for random vector `r`
-3. Uses Mersenne prime `p = 2^31 - 1` for fast modular reduction
-4. Fiat-Shamir: random vectors derived from FNV-1a hash of all hint data (host commits before execution)
-5. 2 repetitions per matmul give ~2^-62 soundness (probability of accepting a wrong result)
-
-This reduces cycles from 121B to 26.9B for 100 tokens -- a **4.5x overall speedup**. The verification itself accounts for 64% of remaining cycles; non-matmul operations (attention, norms, etc.) are now 36%.
-
-### Weight Streaming (for large models)
-
-Models under ~200MB can compile weights directly into the guest binary via `include!()` (used by SmolLM2-135M). For larger models like Qwen2.5-1.5B (1.47GB weights), we stream weights from host to guest via `env::read()`:
-
-- Host loads binary `.bin` weight files and writes them into the executor environment
-- Guest reads weights layer-by-layer as needed
-- Build time drops from minutes (for compiled-in) to ~47 seconds
-- Weight loading adds ~328ms overhead
-
-## Directory Structure
+## Project Structure
 
 ```
 verifiable-inference/
-├── host/                      # SmolLM2-135M baseline host
-│   └── src/main.rs            #   Loads tokens, runs executor, optional proving
-├── host-freivalds/            # SmolLM2-135M Freivalds-optimized host
-│   └── src/main.rs            #   Runs native forward pass for hints, then executor
-├── host-qwen25/               # Qwen2.5-1.5B host with weight streaming
-│   └── src/main.rs            #   Loads .bin weight files, streams to guest
+├── website/                       # Next.js frontend (Vercel demo)
+│   ├── src/app/                   #   Pages: homepage, article detail, about
+│   ├── src/components/            #   ArticleCard, ProofPanel, ProofBadge, etc.
+│   ├── src/lib/data.ts            #   Static data access layer
+│   └── data/articles.json         #   Pre-generated verified summaries
+│
+├── backend/                       # FastAPI backend for article ingestion
+│   ├── app/routers/               #   API routes: articles, summaries, feeds
+│   ├── app/services/              #   Inference orchestration, pipeline
+│   └── data/                      #   Article + summary storage (JSON)
+│
+├── host-qwen05-freivalds/         # Qwen2.5-0.5B host (Freivalds-optimized)
+│   └── src/main.rs                #   Native forward pass + hint generation
+├── host-qwen05/                   # Qwen2.5-0.5B host (baseline)
+├── host-freivalds/                # SmolLM2-135M host (Freivalds-optimized)
+├── host-qwen25/                   # Qwen2.5-1.5B host (weight streaming)
+├── host/                          # SmolLM2-135M host (baseline)
+│
 ├── methods/
-│   ├── guest/                 # SmolLM2-135M baseline guest
-│   │   └── src/
-│   │       ├── main.rs        #   Full 30-layer Llama forward pass in guest
-│   │       └── weights/       #   Generated .rs files with compiled-in weights (gitignored)
-│   │           └── mod.rs     #   Weight constants and module declarations
-│   ├── guest-freivalds/       # SmolLM2-135M Freivalds-optimized guest
-│   │   └── src/
-│   │       ├── main.rs        #   Freivalds verification + forward pass
-│   │       └── weights/       #   Same compiled-in weights as baseline
-│   ├── guest-qwen25/          # Qwen2.5-1.5B guest with weight streaming
-│   │   └── src/main.rs        #   28-layer Qwen2 forward pass, reads weights via env::read()
-│   ├── build.rs               #   risc0_build::embed_methods()
-│   └── Cargo.toml             #   Declares all three guest methods
-├── convert_weights.py         # TinyStories: safetensors → .rs constants
-├── convert_smollm2.py         # SmolLM2: safetensors → .rs + .bin files
-├── convert_qwen25.py          # Qwen2.5: safetensors → .bin files
-├── extract_weights.py         # Weight extraction utilities
-├── tokenize_qwen25.py         # Tokenize input text for Qwen2.5
-├── pipeline/                  # News verification demo pipeline
-│   ├── fetch_news.py          #   Fetch articles from news APIs
-│   ├── extract_article.py     #   Extract article text
-│   ├── tokenize_article.py    #   Tokenize for model input
-│   └── orchestrate.py         #   End-to-end pipeline orchestration
-├── website/                   # Next.js frontend for verified summaries
-├── model/                     # TinyStories model config + safetensors
-├── model-smollm2/             # SmolLM2 config + safetensors + weights-bin/
-├── model-qwen25/              # Qwen2.5 config + safetensors + weights/
-├── Cargo.toml                 # Workspace: host, host-qwen25, host-freivalds, methods
-├── WRITEUP.md                 # Detailed technical writeup (SmolLM2)
-└── WRITEUP-QWEN25.md          # Technical writeup (Qwen2.5)
+│   ├── guest-qwen05-freivalds/    # Qwen2.5-0.5B guest (Freivalds verification)
+│   │   └── src/main.rs            #   24-layer Qwen2 forward pass, Freivalds-verified
+│   ├── guest-qwen05/              # Qwen2.5-0.5B guest (baseline)
+│   ├── guest-freivalds/           # SmolLM2-135M guest (Freivalds verification)
+│   ├── guest-qwen25/              # Qwen2.5-1.5B guest (weight streaming)
+│   ├── guest/                     # SmolLM2-135M guest (baseline)
+│   └── build.rs                   #   risc0_build::embed_methods()
+│
+├── model-qwen05/                  # Qwen2.5-0.5B tokenizer + config
+├── pipeline/                      # Article tokenization scripts
+├── convert_qwen05.py              # Qwen2.5-0.5B weight conversion
+├── convert_qwen05_i32.py          # Qwen2.5-0.5B i32 weight conversion
+└── Cargo.toml                     # Workspace root
 ```
+
+## Technical Details
+
+### Integer Arithmetic
+
+The zkVM target is `riscv32im` -- integer and multiply instructions only, no hardware floating point. All models use **W8A32 quantization**: i8 weights (scale=64) with i32 activations (scale=256). Every operation (matmul, RMS norm, RoPE, softmax, SiLU, attention) is implemented in pure integer math. Accumulation uses i64 to prevent overflow in large matmuls.
+
+### Freivalds Optimization
+
+Matrix multiplication dominates zkVM cycle counts. The Freivalds optimization replaces direct computation with probabilistic verification:
+
+1. The **host** runs a native forward pass and produces pre-truncation i64 matmul results as "hints"
+2. The **guest** verifies each hint: instead of computing `Y = W * X`, it checks `W * (X * r) == Y * r (mod p)` for a random vector `r`
+3. Uses Mersenne prime `p = 2^31 - 1` for fast modular reduction
+4. Random vectors derived via Fiat-Shamir (FNV-1a hash of all hint data)
+5. Soundness error ~2^-31 per matmul
+
+For Qwen2.5-0.5B, this reduces cycles from ~358B to ~166B for a 100-token summary -- roughly a **2.9x speedup**.
+
+### Weight Streaming
+
+Models under ~200MB can compile weights directly into the guest binary. For larger models, weights are streamed from host to guest via `env::read()`, loaded layer-by-layer as needed.
 
 ## Prerequisites
 
-- [Rust](https://rustup.rs/) (stable toolchain, installed automatically via `rust-toolchain.toml`)
-- [RISC Zero toolchain](https://dev.risczero.com/api/zkvm/install) (`cargo install cargo-risczero` then `cargo risczero install`)
-- Python 3.8+ with `torch` and `safetensors` (for weight conversion only)
+- [Rust](https://rustup.rs/) (stable toolchain)
+- [RISC Zero toolchain](https://dev.risczero.com/api/zkvm/install) (`cargo install cargo-risczero && cargo risczero install`)
+- Python 3.8+ with `torch` and `safetensors` (for weight conversion)
+- Node.js 18+ (for the website)
 
 ## Quick Start
 
-### SmolLM2-135M (Baseline)
-
-First, convert weights from safetensors to compiled-in Rust constants:
+### Run the Demo Website Locally
 
 ```bash
-# Install Python deps
+cd website
+npm install
+npm run dev
+# Visit http://localhost:3000
+```
+
+### Run Qwen2.5-0.5B Inference
+
+```bash
+# Convert weights from safetensors to binary format
 pip install torch safetensors
+python convert_qwen05.py
 
-# Convert SmolLM2 weights → .rs files (compiled into guest binary)
-python convert_smollm2.py
+# Run in dev mode (fast, skips proof generation)
+RISC0_DEV_MODE=1 cargo run --release --bin host-qwen05-freivalds
 
-# Run inference in dev mode (skips proof generation)
-RISC0_DEV_MODE=1 cargo run --release --bin host -- --tokens 100
-
-# Run with fewer tokens for faster iteration
-RISC0_DEV_MODE=1 cargo run --release --bin host -- --tokens 3
+# Generate a real STARK proof
+cargo run --release --bin host-qwen05-freivalds -- --prove
 ```
 
-### SmolLM2-135M (Freivalds-Optimized)
-
-The Freivalds variant also needs binary `.bin` weight files for the host's native forward pass:
+### Run the Backend
 
 ```bash
-# Convert weights (generates both .rs and .bin files)
-python convert_smollm2.py
-
-# Run Freivalds-optimized inference
-RISC0_DEV_MODE=1 cargo run --release --bin host-freivalds -- --tokens 100
-
-# The host will:
-# 1. Load .bin weights for native forward pass
-# 2. Generate pre-truncation i64 hints (~773ms)
-# 3. Run Freivalds-verified inference in R0VM (~277s for 100 tokens)
+cd backend
+pip install -r requirements.txt
+python run.py
+# API available at http://localhost:8000
 ```
-
-### Qwen2.5-1.5B (Weight Streaming)
-
-```bash
-# Convert Qwen2.5 weights → .bin files (1.47 GB total)
-python convert_qwen25.py
-
-# Run (500 tokens, ~14-17 hours execution)
-RISC0_DEV_MODE=1 cargo run --release --bin host-qwen25
-```
-
-### Generating a ZK Proof
-
-Add `--prove` to any host binary to generate and verify a STARK proof:
-
-```bash
-# Generate proof for SmolLM2-135M (3 tokens, manageable proof time)
-cargo run --release --bin host -- --tokens 3 --prove
-
-# Generate proof for Freivalds-optimized
-cargo run --release --bin host-freivalds -- --tokens 3 --prove
-```
-
-The proof (receipt) cryptographically attests that the specified model was executed correctly on the given inputs and produced the committed output token.
-
-### Profiling
-
-```bash
-# Generate pprof flame graph
-RISC0_PPROF_OUT=./profile.pb RISC0_DEV_MODE=1 cargo run --release --bin host -- --tokens 3
-
-# View in browser
-go tool pprof -http=:8080 profile.pb
-```
-
-Both host binaries print detailed cycle-count breakdowns (embedding, per-layer, final norm, logits, and Freivalds verification time).
-
-## Weight Conversion
-
-The weight conversion scripts transform HuggingFace safetensors into integer-quantized formats:
-
-| Script | Input | Output | Quantization |
-|--------|-------|--------|-------------|
-| `convert_weights.py` | TinyStories safetensors | `.rs` constants | i8 (scale=64) |
-| `convert_smollm2.py` | SmolLM2 safetensors | `.rs` constants + `.bin` files | i8 weights, i32 norms (scale=64/256) |
-| `convert_qwen25.py` | Qwen2.5 safetensors | `.bin` files only | i8 weights, i32 norms/biases (scale=64/256) |
-
-Binary `.bin` file layout per layer: `[q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj|norms|biases]` packed sequentially.
-
-## Key Design Decisions
-
-**Why integer arithmetic?** The R0VM target is `riscv32im` -- integer and multiply instructions only, no hardware floating point. All values are encoded at fixed-point scales (weights at 64, activations at 256). This means every operation (matmul, norm, RoPE, softmax, SiLU) is reimplemented in integer math.
-
-**Why W8A32?** 8-bit weights minimize memory footprint (critical in the zkVM's 3GB guest memory). 32-bit activations preserve enough precision across 28-30 transformer layers. Accumulation uses i64 to prevent overflow in large matmuls.
-
-**Why Freivalds instead of direct computation?** Matrix multiplication dominates zkVM cycle counts. Freivalds replaces `O(T * rows * cols)` direct computation with `O(rows * cols + T * (rows + cols))` verification. For 100 tokens through SmolLM2's 30 layers with 7 matmuls each, this is a massive reduction.
-
-**Why weight streaming?** Qwen2.5-1.5B has 1.47GB of quantized weights -- too large to compile into a guest binary. Weight streaming via `env::read()` lets the host feed weights to the guest on demand without exceeding memory or binary size limits.
 
 ## License
 

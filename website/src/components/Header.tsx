@@ -1,4 +1,23 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href);
+
+  return (
+    <Link
+      href={href}
+      className={`text-sm transition-colors ${
+        isActive ? "text-zinc-100" : "text-zinc-400 hover:text-zinc-100"
+      }`}
+    >
+      {children}
+    </Link>
+  );
+}
 
 export default function Header() {
   return (
@@ -6,9 +25,9 @@ export default function Header() {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           <Link href="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center">
+            <div className="size-8 rounded-lg bg-green-600/20 flex items-center justify-center">
               <svg
-                className="w-5 h-5 text-emerald-400"
+                className="size-5 text-green-500"
                 fill="none"
                 viewBox="0 0 24 24"
                 strokeWidth={2}
@@ -26,18 +45,8 @@ export default function Header() {
             </span>
           </Link>
           <nav className="flex items-center gap-6">
-            <Link
-              href="/"
-              className="text-sm text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              Summaries
-            </Link>
-            <Link
-              href="/about"
-              className="text-sm text-zinc-400 hover:text-zinc-100 transition-colors"
-            >
-              About
-            </Link>
+            <NavLink href="/">Summaries</NavLink>
+            <NavLink href="/about">About</NavLink>
             <a
               href="https://github.com/jacobeverly/verifiable-inference"
               target="_blank"

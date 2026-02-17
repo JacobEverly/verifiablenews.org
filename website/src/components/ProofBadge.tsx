@@ -5,7 +5,7 @@ interface ProofBadgeProps {
 export default function ProofBadge({ status }: ProofBadgeProps) {
   if (status === "verified") {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-green-600/15 text-green-500 border border-green-600/25">
         <svg
           className="w-3.5 h-3.5"
           fill="none"

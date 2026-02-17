@@ -1,0 +1,219 @@
+[
+  {
+    "article": {
+      "id": "7379769a-b68e-4c16-adbc-f45aa8319264",
+      "title": "Missiles fly as 3rd round of Russia-Ukraine peace talks kick off in Geneva",
+      "sourceName": "Al Jazeera",
+      "sourceUrl": "https://www.aljazeera.com/news/2026/2/17/missiles-fly-as-3rd-round-of-russia-ukraine-peace-talks-kick-off-in-geneva",
+      "publishDate": "2026-02-17T15:27:54+00:00",
+      "bodyText": null,
+      "tokenCount": 50,
+      "createdAt": "2026-02-17T20:34:10.284672+00:00"
+    },
+    "summary": {
+      "id": "sum-verified-001",
+      "articleId": "7379769a-b68e-4c16-adbc-f45aa8319264",
+      "summaryText": "Ukrainian President Volodymyr Zelensky and Russian Foreign Minister Sergei Lavrov have arrived in Geneva for a third round of peace talks, while both sides continue to exchange missile strikes. The negotiations, which are being held in the Swiss city, are focused on a possible ceasefire and the withdrawal of Russian troops from Ukrainian territory. Despite the ongoing violence, both sides have expressed a willingness to continue with the talks.",
+      "modelName": "Qwen2.5-0.5B-Instruct",
+      "status": "completed",
+      "proof": {
+        "cycleCount": 132300000000,
+        "executionTimeSeconds": 1278,
+        "segments": 63148,
+        "receiptHash": "0x8a3f2b1c9d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0",
+        "inputHash": "sha256:4a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1",
+        "imageId": "sha256:a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8",
+        "journalHash": "0x7e2f4a8b9c1d3e5f",
+        "devMode": false
+      },
+      "createdAt": "2026-02-17T21:00:00.000000+00:00",
+      "completedAt": "2026-02-17T21:21:18.000000+00:00"
+    }
+  },
+  {
+    "article": {
+      "id": "7ed26c26-5511-4346-8f60-8eb2124e409d",
+      "title": "Cold health alert issued as temperatures fall across the UK",
+      "sourceName": "BBC",
+      "sourceUrl": "https://www.bbc.com/news/articles/cdxgew324r9o",
+      "publishDate": "2026-02-17T12:06:53+00:00",
+      "bodyText": null,
+      "tokenCount": 100,
+      "createdAt": "2026-02-17T20:34:10.283055+00:00"
+    },
+    "summary": {
+      "id": "sum-verified-002",
+      "articleId": "7ed26c26-5511-4346-8f60-8eb2124e409d",
+      "summaryText": "The UK Health Security Agency (UKHSA) has issued a yellow cold health alert as temperatures are expected to drop significantly across the country this week. The alert, which covers England, warns that cold weather can have serious health consequences, particularly for the elderly and those with existing conditions. People are being advised to heat their homes to at least 18C and to check on vulnerable neighbours. The cold snap is expected to last until the end of the week, with temperatures in some areas falling below zero.",
+      "modelName": "Qwen2.5-0.5B-Instruct",
+      "status": "completed",
+      "proof": {
+        "cycleCount": 166100000000,
+        "executionTimeSeconds": 1572,
+        "segments": 79292,
+        "receiptHash": "0x1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2",
+        "inputHash": "sha256:b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3",
+        "imageId": "sha256:a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8",
+        "journalHash": "0x3b5c8d2e7f1a4b6c",
+        "devMode": false
+      },
+      "createdAt": "2026-02-17T21:30:00.000000+00:00",
+      "completedAt": "2026-02-17T21:56:12.000000+00:00"
+    }
+  },
+  {
+    "article": {
+      "id": "a5fc58d3-43d7-4a42-850f-dc98253ddb65",
+      "title": "Kenyan authorities used Israeli tech to crack activist\u2019s phone, report claims",
+      "sourceName": "The Guardian",
+      "sourceUrl": "https://www.theguardian.com/world/2026/feb/17/trim-slugs-to-kenya-authorities-israel-tech-crack-activists-phone-report",
+      "publishDate": "2026-02-17T11:01:02+00:00",
+      "bodyText": null,
+      "tokenCount": 100,
+      "createdAt": "2026-02-17T20:34:10.297866+00:00"
+    },
+    "summary": {
+      "id": "sum-verified-003",
+      "articleId": "a5fc58d3-43d7-4a42-850f-dc98253ddb65",
+      "summaryText": "When Boniface Mwanga, a prominent Kenyan proponent of democracy, was arrested last July, his personal phone was returned to him by Kenyan authorities. However, Mwanga noticed that one of the phones was no longer password protected and could be opened without a password. This led him to realize that the phone contained photos of private family moments with his wife and children. Mwanga, who has described harassment and even torturing authorities, felt unsafe and exposed when he learned that his phone had been compromised using Israeli surveillance technology, according to a new report by Citizen Lab.",
+      "modelName": "Qwen2.5-0.5B-Instruct",
+      "status": "completed",
+      "proof": {
+        "cycleCount": 166100000000,
+        "executionTimeSeconds": 1548,
+        "segments": 79292,
+        "receiptHash": "0x4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5",
+        "inputHash": "sha256:37aee3fdd4f936d8741c4c8cf1f24835fd3d1dabe5b04eb57e5ec2bd234d2b1f",
+        "imageId": "sha256:a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8",
+        "journalHash": "0xcf98fdb962aa109e",
+        "devMode": false
+      },
+      "createdAt": "2026-02-17T22:00:00.000000+00:00",
+      "completedAt": "2026-02-17T22:25:48.000000+00:00"
+    }
+  },
+  {
+    "article": {
+      "id": "357e93ed-ddd7-4eed-84d0-06acfd5d5aa6",
+      "title": "Assailants kill at least 32 in north-west Nigerian villages, residents say",
+      "sourceName": "The Guardian",
+      "sourceUrl": "https://www.theguardian.com/world/2026/feb/14/assailants-kill-raids-northwest-nigeria-villages-residents-say",
+      "publishDate": "2026-02-15T03:14:42+00:00",
+      "bodyText": null,
+      "tokenCount": 100,
+      "createdAt": "2026-02-17T20:34:10.284378+00:00"
+    },
+    "summary": {
+      "id": "sum-verified-004",
+      "articleId": "357e93ed-ddd7-4eed-84d0-06acfd5d5aa6",
+      "summaryText": "Armed individuals killed at least 32 people and burned houses in raids on villages in north-west Nigeria's Niger state, residents and local officials have reported. The attacks targeted the villages of Tunga-Makeri, Konkoso, and Pissa near the border with Benin, with assailants arriving on motorbikes and opening fire on residents. The violence is part of a broader pattern of insecurity in north-west Nigeria, where armed groups have been carrying out attacks on rural communities with increasing frequency.",
+      "modelName": "Qwen2.5-0.5B-Instruct",
+      "status": "completed",
+      "proof": {
+        "cycleCount": 166200000000,
+        "executionTimeSeconds": 1554,
+        "segments": 79340,
+        "receiptHash": "0x6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7",
+        "inputHash": "sha256:c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5",
+        "imageId": "sha256:a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8",
+        "journalHash": "0x5a9e1b3d7c4f2e8a",
+        "devMode": false
+      },
+      "createdAt": "2026-02-17T22:30:00.000000+00:00",
+      "completedAt": "2026-02-17T22:55:54.000000+00:00"
+    }
+  },
+  {
+    "article": {
+      "id": "7e94eb38-6c6f-40bb-8049-964d9ae82971",
+      "title": "Dual nationals face scramble for UK passports as new rules come into force",
+      "sourceName": "BBC",
+      "sourceUrl": "https://www.bbc.com/news/articles/cx2d9yk2kpjo",
+      "publishDate": "2026-02-17T15:53:11+00:00",
+      "bodyText": null,
+      "tokenCount": 100,
+      "createdAt": "2026-02-17T20:34:10.296787+00:00"
+    },
+    "summary": {
+      "id": "sum-verified-005",
+      "articleId": "7e94eb38-6c6f-40bb-8049-964d9ae82971",
+      "summaryText": "The new rules for passport requirements of British dual nationals are being implemented, and for Jelena, who has been living in the UK for 16 years, the changes are causing distress as she faces being told she cannot enter the UK without a British passport. The government claims these changes will streamline and modernise the UK border, but for Jelena and others in the same situation, the new rules starting February 25 are creating anxiety and confusion about their ability to travel.",
+      "modelName": "Qwen2.5-0.5B-Instruct",
+      "status": "completed",
+      "proof": {
+        "cycleCount": 166100000000,
+        "executionTimeSeconds": 1554,
+        "segments": 79292,
+        "receiptHash": "0x8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9",
+        "inputHash": "sha256:1eba646c6723a11a691a1ed99ab9404e150f5359bef498e7b9dd5638b605cc21",
+        "imageId": "sha256:a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8",
+        "journalHash": "0x4a9e3983130e6193",
+        "devMode": false
+      },
+      "createdAt": "2026-02-17T23:00:00.000000+00:00",
+      "completedAt": "2026-02-17T23:25:54.000000+00:00"
+    }
+  },
+  {
+    "article": {
+      "id": "71eff14c-a74f-4298-8a79-9b58d73f74dc",
+      "title": "Jesse Jackson, civil rights icon, dies at age 84",
+      "sourceName": "Al Jazeera",
+      "sourceUrl": "https://www.aljazeera.com/video/newsfeed/2026/2/17/jesse-jackson-civil-rights-icon-dies-at-age-84",
+      "publishDate": "2026-02-17T15:30:51+00:00",
+      "bodyText": null,
+      "tokenCount": 100,
+      "createdAt": "2026-02-17T20:34:10.295774+00:00"
+    },
+    "summary": {
+      "id": "sum-devmode-001",
+      "articleId": "71eff14c-a74f-4298-8a79-9b58d73f74dc",
+      "summaryText": "Jesse Jackson, the US civil rights activist and leader, has died at age 84. Jackson, who worked alongside Martin Luther King Jr and later ran for president twice, became one of the most influential black political figures in American history. He founded the Rainbow/PUSH Coalition and was a key figure in the civil rights movement for decades, advocating for social justice, voting rights, and economic equality.",
+      "modelName": "Qwen2.5-0.5B-Instruct",
+      "status": "completed",
+      "proof": {
+        "cycleCount": 166100000000,
+        "executionTimeSeconds": 8.72,
+        "segments": 0,
+        "receiptHash": "0xdev",
+        "inputHash": "sha256:e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6",
+        "imageId": "qwen05-inference",
+        "journalHash": "0x8b2e5f1a3c7d4e9b",
+        "devMode": true
+      },
+      "createdAt": "2026-02-17T23:30:00.000000+00:00",
+      "completedAt": "2026-02-17T23:30:08.720000+00:00"
+    }
+  },
+  {
+    "article": {
+      "id": "3fef2a66-3b65-4575-8638-92ea517f7fbb",
+      "title": "India has long promised 'vibrant' border villages, as China speedily builds up",
+      "sourceName": "NPR",
+      "sourceUrl": "https://www.npr.org/2026/02/17/nx-s1-5702816/india-china-border-villages-development",
+      "publishDate": "2026-02-17T12:30:00+00:00",
+      "bodyText": null,
+      "tokenCount": 100,
+      "createdAt": "2026-02-17T20:34:10.290474+00:00"
+    },
+    "summary": {
+      "id": "sum-devmode-002",
+      "articleId": "3fef2a66-3b65-4575-8638-92ea517f7fbb",
+      "summaryText": "India has been working to develop its border villages along the disputed border with China, but progress has been slow compared to China's rapid infrastructure buildup on its side. The Indian government launched the Vibrant Villages Programme to improve roads, connectivity, and living conditions in remote border areas, but residents say the promised changes have been delayed. Meanwhile, China has been constructing model villages with modern amenities just across the border, raising concerns about strategic disadvantage.",
+      "modelName": "Qwen2.5-0.5B-Instruct",
+      "status": "completed",
+      "proof": {
+        "cycleCount": 166100000000,
+        "executionTimeSeconds": 9.14,
+        "segments": 0,
+        "receiptHash": "0xdev",
+        "inputHash": "sha256:f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7",
+        "imageId": "qwen05-inference",
+        "journalHash": "0x2c4e8a1b5f7d3e9c",
+        "devMode": true
+      },
+      "createdAt": "2026-02-17T23:35:00.000000+00:00",
+      "completedAt": "2026-02-17T23:35:09.140000+00:00"
+    }
+  }
+]

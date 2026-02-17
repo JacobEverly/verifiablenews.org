@@ -1,0 +1,90 @@
+{
+  "a7a5ad57-b0ed-4e00-a98e-18ce9a575ee5": {
+    "id": "a7a5ad57-b0ed-4e00-a98e-18ce9a575ee5",
+    "articleId": "1c42d590-9355-4565-8322-d45baa70cd8a",
+    "summaryText": "",
+    "modelName": "Qwen2.5-0.5B-Instruct",
+    "status": "pending",
+    "proof": null,
+    "createdAt": "2026-02-13T03:31:41.653958+00:00",
+    "completedAt": null
+  },
+  "55de2cb6-2bcd-49d6-ae04-c317add9a1d3": {
+    "id": "55de2cb6-2bcd-49d6-ae04-c317add9a1d3",
+    "articleId": "18f2d6a2-94b9-45cc-9d48-0b7ae0644d44",
+    "summaryText": "",
+    "modelName": "Qwen2.5-0.5B-Instruct",
+    "status": "pending",
+    "proof": null,
+    "createdAt": "2026-02-13T03:31:43.408618+00:00",
+    "completedAt": null
+  },
+  "cea4139c-1975-4d7d-9a3c-62ad887e4ce6": {
+    "id": "cea4139c-1975-4d7d-9a3c-62ad887e4ce6",
+    "articleId": "3b3efcb5-1f07-4ff0-8ced-938b4b09cb72",
+    "summaryText": "",
+    "modelName": "Qwen2.5-0.5B-Instruct",
+    "status": "pending",
+    "proof": null,
+    "createdAt": "2026-02-13T03:31:45.961492+00:00",
+    "completedAt": null
+  },
+  "197dad4f-fa65-4b06-8ef2-27dee11517a3": {
+    "id": "197dad4f-fa65-4b06-8ef2-27dee11517a3",
+    "articleId": "fcde3b25-ebb6-4503-8f0a-12c12dcc3855",
+    "summaryText": "",
+    "modelName": "Qwen2.5-0.5B-Instruct",
+    "status": "pending",
+    "proof": null,
+    "createdAt": "2026-02-13T03:31:46.724135+00:00",
+    "completedAt": null
+  },
+  "eb43f94a-ec99-4545-a367-bdd6b4e7ca3e": {
+    "id": "eb43f94a-ec99-4545-a367-bdd6b4e7ca3e",
+    "articleId": "589a4997-7917-46f2-9937-6aa016ce934c",
+    "summaryText": "",
+    "modelName": "Qwen2.5-0.5B-Instruct",
+    "status": "pending",
+    "proof": null,
+    "createdAt": "2026-02-13T03:31:49.003561+00:00",
+    "completedAt": null
+  },
+  "4ff0d058-23c2-4eb6-ad15-b12262f4c232": {
+    "id": "4ff0d058-23c2-4eb6-ad15-b12262f4c232",
+    "articleId": "a5fc58d3-43d7-4a42-850f-dc98253ddb65",
+    "summaryText": "When Boniface Mwanga, a prominent Kenyan proponent of democracy, was arrested last July, his personal phone was returned to him by Kenyan authorities. However, Mwanga noticed that one of the phones was no longer password protected and could be opened without a password. This led him to realize that the phone contained photos of private family moments with his wife and children. Mwanga, who has described harassment and even torturing authorities, felt unsafe and exposed when he learned that",
+    "modelName": "Qwen2.5-0.5B-Instruct",
+    "status": "completed",
+    "proof": {
+      "cycleCount": 0,
+      "executionTimeSeconds": 8.804245792,
+      "segments": 0,
+      "receiptHash": "0xdev",
+      "inputHash": "37aee3fdd4f936d8741c4c8cf1f24835fd3d1dabe5b04eb57e5ec2bd234d2b1f",
+      "imageId": "qwen05-inference",
+      "journalHash": "0xcf98fdb962aa109e",
+      "devMode": true
+    },
+    "createdAt": "2026-02-17T20:35:54.945695+00:00",
+    "completedAt": "2026-02-17T20:37:06.121475+00:00"
+  },
+  "98127bbb-12fe-4c22-8ff1-9b770db8649b": {
+    "id": "98127bbb-12fe-4c22-8ff1-9b770db8649b",
+    "articleId": "7e94eb38-6c6f-40bb-8049-964d9ae82971",
+    "summaryText": "The new rules for passport rules for British dual nationalities are being implemented, and for Jelena, who has been living in the UK for 16 years, the changes are causing \"a 'tearful' look\" as she faces being told she cannot enter the UK. The government claims these changes will \"streamline and modernise the UK border, \" but for Jelena, the new rules are a \"tearful look\" and others in the same situation are angry",
+    "modelName": "Qwen2.5-0.5B-Instruct",
+    "status": "completed",
+    "proof": {
+      "cycleCount": 0,
+      "executionTimeSeconds": 8.823673833,
+      "segments": 0,
+      "receiptHash": "0xdev",
+      "inputHash": "1eba646c6723a11a691a1ed99ab9404e150f5359bef498e7b9dd5638b605cc21",
+      "imageId": "qwen05-inference",
+      "journalHash": "0x4a9e3983130e6193",
+      "devMode": true
+    },
+    "createdAt": "2026-02-17T20:40:56.156523+00:00",
+    "completedAt": "2026-02-17T20:42:07.077010+00:00"
+  }
+}
