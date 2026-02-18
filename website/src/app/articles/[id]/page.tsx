@@ -60,7 +60,7 @@ async function ArticleDetailPage({ params }: ArticleDetailParams) {
       {/* Back link */}
       <Link
         href="/"
-        className="inline-flex items-center gap-1.5 text-sm text-zinc-500 dark:text-zinc-600 hover:text-zinc-800 dark:hover:text-zinc-300"
+        className="inline-flex items-center gap-1.5 text-sm text-zinc-500 dark:text-zinc-600 hover:text-zinc-800 dark:hover:text-zinc-300 transition-colors px-2 py-1.5 -ml-2 rounded-md hover:bg-surface-100 dark:hover:bg-surface-900"
       >
         <span aria-hidden="true">&larr;</span>
         Back

@@ -21,6 +21,21 @@ export const metadata: Metadata = {
   title: "Verifiable News",
   description:
     "AI-generated news summaries with cryptographic proofs of correct execution",
+  metadataBase: new URL("https://verifiablenews.org"),
+  openGraph: {
+    title: "Verifiable News",
+    description:
+      "News you can verify, not just trust. AI summaries with cryptographic proofs.",
+    url: "https://verifiablenews.org",
+    type: "website",
+    siteName: "Verifiable News",
+  },
+  twitter: {
+    card: "summary",
+    title: "Verifiable News",
+    description:
+      "News you can verify, not just trust. AI summaries with cryptographic proofs.",
+  },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -43,7 +58,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${serif.variable} ${mono.variable}`}
+      className={`scroll-smooth ${serif.variable} ${mono.variable}`}
       suppressHydrationWarning
     >
       <body className="font-serif">

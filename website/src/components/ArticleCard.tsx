@@ -21,7 +21,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
   });
 
   return (
-    <Link href={`/articles/${a.id}`} className="group block">
+    <Link href={`/articles/${a.id}`} className="group block -mx-4 px-4 rounded-lg transition-colors duration-200 hover:bg-surface-100/60 dark:hover:bg-surface-900/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-400 focus-visible:rounded-lg">
       <article className="py-8">
         {/* Source + Date */}
         <div className="flex items-center gap-3 mb-4">
@@ -43,7 +43,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
 
         {/* Summary */}
         {s?.summaryText ? (
-          <p className="text-zinc-600 dark:text-zinc-400 text-base sm:text-lg leading-[1.4] mb-4">
+          <p className="text-zinc-600 dark:text-zinc-400 text-base sm:text-lg leading-[1.4] mb-4 line-clamp-3">
             {s.summaryText}
           </p>
         ) : null}

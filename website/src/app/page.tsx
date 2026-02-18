@@ -52,6 +52,9 @@ function HomePage() {
 
       {/* Article feed */}
       <div className="max-w-3xl mx-auto px-6 sm:px-8 pb-10 sm:pb-14">
+        <h2 className="text-xs font-semibold text-zinc-500 dark:text-zinc-500 uppercase tracking-wider mb-2">
+          Verified Summaries
+        </h2>
         <div className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800/30">
           {articles.map((article) => (
             <ArticleCard key={article.article.id} article={article} />
@@ -60,7 +63,7 @@ function HomePage() {
 
         {/* Empty state */}
         {articles.length === 0 ? (
-          <div className="text-center py-24">
+          <div className="text-center py-24 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg">
             <p className="text-zinc-500 dark:text-zinc-600 text-base">
               No articles yet.
             </p>

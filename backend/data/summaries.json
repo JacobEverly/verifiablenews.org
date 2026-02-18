@@ -86,5 +86,24 @@
     },
     "createdAt": "2026-02-17T20:40:56.156523+00:00",
     "completedAt": "2026-02-17T20:42:07.077010+00:00"
+  },
+  "4482e9db-2bc0-4e1e-a19e-f7fb3f68f4d8": {
+    "id": "4482e9db-2bc0-4e1e-a19e-f7fb3f68f4d8",
+    "articleId": "bab0f456-4c3a-4210-80de-a4d8e14e6978",
+    "summaryText": "An Indian university faced backlash after one of its faculty members was caught misidentifying a Chinese robot as its own. The professor, identified as \"Unitree Go2, \" was presented as the Unitree robot by China's Unitree Robot Company. The university has been asked to leave the institution due to the incident.",
+    "modelName": "Qwen2.5-0.5B-Instruct",
+    "status": "completed",
+    "proof": {
+      "cycleCount": 0,
+      "executionTimeSeconds": 8.772324916,
+      "segments": 0,
+      "receiptHash": "0xdev",
+      "inputHash": "b87fb66267a38aad4d77497580d3c187448befbf8f3862fc2ca39740dae069fd",
+      "imageId": "qwen05-inference",
+      "journalHash": "0x196d8f4590b0ef40",
+      "devMode": true
+    },
+    "createdAt": "2026-02-18T21:50:21.869596+00:00",
+    "completedAt": "2026-02-18T22:05:46.618182+00:00"
   }
 }

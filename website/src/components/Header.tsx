@@ -17,10 +17,10 @@ function NavLink({
   return (
     <Link
       href={href}
-      className={`text-sm rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-400 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-50 dark:focus-visible:ring-offset-surface-950 ${
+      className={`text-sm py-1 border-b-2 transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-400 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-50 dark:focus-visible:ring-offset-surface-950 ${
         isActive
-          ? "text-zinc-900 dark:text-zinc-100"
-          : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+          ? "text-zinc-900 dark:text-zinc-100 border-sage-500 dark:border-sage-400"
+          : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 border-transparent"
       }`}
     >
       {children}
@@ -32,7 +32,7 @@ export default function Header() {
   return (
     <header className="border-b border-zinc-200 dark:border-zinc-800/50 bg-surface-50/90 dark:bg-surface-950/90 backdrop-blur-md sticky top-0 z-50">
       <div className="max-w-3xl mx-auto px-6 sm:px-8">
-        <div className="flex items-center justify-between h-14">
+        <div className="flex items-center justify-between h-16">
           <Link
             href="/"
             className="flex items-center gap-2 text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight hover:text-sage-500 dark:hover:text-sage-400 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-400 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-50 dark:focus-visible:ring-offset-surface-950"

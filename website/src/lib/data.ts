@@ -35,8 +35,8 @@ export function getStats(): Stats {
     (sum, a) => sum + (a.summary?.proof?.cycleCount ?? 0),
     0
   );
-  // Estimate: ~$0.00007 per billion cycles (Boundless network pricing estimate)
-  const estimatedCost = (totalCycles / 1_000_000_000) * 0.00007;
+  // $0.03 per billion cycles
+  const estimatedCost = (totalCycles / 1_000_000_000) * 0.03;
 
   return {
     articleCount: articles.length,

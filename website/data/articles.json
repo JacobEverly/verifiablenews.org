@@ -215,5 +215,36 @@
       "createdAt": "2026-02-17T23:35:00.000000+00:00",
       "completedAt": "2026-02-17T23:35:09.140000+00:00"
     }
+  },
+  {
+    "article": {
+      "id": "bbc78606-58dd-40ca-9ef3-8c214dadff35",
+      "title": "Indian university faces backlash for presenting Chinese robot as its own",
+      "sourceName": "Al Jazeera",
+      "sourceUrl": "https://www.aljazeera.com/news/2026/2/18/indian-university-faces-backlash-for-presenting-chinese-robot-as-its-own",
+      "publishDate": "2026-02-18T22:11:07.000897+00:00",
+      "bodyText": null,
+      "tokenCount": 240,
+      "createdAt": "2026-02-18T22:11:07.000897+00:00"
+    },
+    "summary": {
+      "id": "50567a20-b924-40e4-8ce5-66afbc300033",
+      "articleId": "bbc78606-58dd-40ca-9ef3-8c214dadff35",
+      "summaryText": "An Indian university faced backlash after one of its faculty members was caught misidentifying a Chinese robot as its own. The professor, identified as \"Unitree Go2, \" was presented as the Unitree robot by China's Unitree Robot Company. The university has been asked to leave the institution due to the incident.",
+      "modelName": "Qwen2.5-0.5B-Instruct",
+      "status": "completed",
+      "proof": {
+        "cycleCount": 0,
+        "executionTimeSeconds": 8.187734167,
+        "segments": 0,
+        "receiptHash": "0xdev",
+        "inputHash": "sha256:b87fb66267a38aad4d77497580d3c187448befbf8f3862fc2ca39740dae069fd",
+        "imageId": "qwen05-inference",
+        "journalHash": "0x196d8f4590b0ef40",
+        "devMode": true
+      },
+      "createdAt": "2026-02-18T22:11:07.000897+00:00",
+      "completedAt": "2026-02-18T22:11:07.000897+00:00"
+    }
   }
 ]
