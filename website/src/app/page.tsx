@@ -37,7 +37,22 @@ function HomePage() {
               is already mandating bias examination and correction in AI systems.
             </p>
             <p className="text-base text-zinc-500 dark:text-zinc-500">
-              Learn{" "}
+              The model we use,{" "}
+              <Link
+                href="/model"
+                className="text-sage-500 dark:text-sage-400 hover:text-sage-600 dark:hover:text-sage-500 underline underline-offset-2 decoration-sage-500/30"
+              >
+                Qwen2.5-0.5B
+              </Link>
+              , is open-source and independently benchmarked for bias and
+              truthfulness.{" "}
+              <Link
+                href="/model"
+                className="text-sage-500 dark:text-sage-400 hover:text-sage-600 dark:hover:text-sage-500 underline underline-offset-2 decoration-sage-500/30"
+              >
+                See our benchmarks
+              </Link>
+              . Learn{" "}
               <Link
                 href="/why"
                 className="text-sage-500 dark:text-sage-400 hover:text-sage-600 dark:hover:text-sage-500 underline underline-offset-2 decoration-sage-500/30"

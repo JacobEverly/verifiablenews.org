@@ -47,6 +47,7 @@ export default function Header() {
             Verifiable News
           </Link>
           <nav className="flex items-center gap-6">
+            <NavLink href="/model">Model</NavLink>
             <NavLink href="/why">Why?</NavLink>
             <div className="flex items-center gap-1">
               <a
