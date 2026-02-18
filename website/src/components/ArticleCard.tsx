@@ -22,44 +22,44 @@ export function ArticleCard({ article }: ArticleCardProps) {
 
   return (
     <Link href={`/articles/${a.id}`} className="group block">
-      <article className="px-5 py-5 rounded-lg bg-zinc-950 hover:bg-zinc-900/60 transition-colors border border-transparent hover:border-zinc-800/60">
+      <article className="py-8">
         {/* Source + Date */}
-        <div className="flex items-center gap-2 mb-2.5">
-          <span className="text-xs font-medium text-zinc-500">
+        <div className="flex items-center gap-3 mb-4">
+          <span className="text-xs font-medium text-zinc-500 tracking-wider uppercase">
             {a.sourceName}
           </span>
-          <span className="text-zinc-700 text-xs" aria-hidden="true">
+          <span className="text-zinc-300 dark:text-zinc-700 text-xs" aria-hidden="true">
             /
           </span>
-          <time
-            dateTime={a.publishDate}
-            className="text-xs text-zinc-600"
-          >
+          <time dateTime={a.publishDate} className="text-xs text-zinc-500 dark:text-zinc-600">
             {formattedDate}
           </time>
         </div>
 
         {/* Headline */}
-        <h3 className="text-zinc-100 font-semibold text-lg sm:text-xl leading-snug mb-2.5 group-hover:text-white transition-colors">
+        <h3 className="text-zinc-900 dark:text-zinc-100 font-semibold text-2xl sm:text-3xl leading-tight mb-4 group-hover:text-sage-500 dark:group-hover:text-sage-400 transition-colors duration-200 tracking-tight">
           {a.title}
         </h3>
 
         {/* Summary */}
-        {s?.summaryText && (
-          <p className="text-zinc-400 text-sm leading-relaxed mb-4 line-clamp-4">
+        {s?.summaryText ? (
+          <p className="text-zinc-600 dark:text-zinc-400 text-base sm:text-lg leading-[1.4] mb-4">
             {s.summaryText}
           </p>
-        )}
+        ) : null}
 
-        {/* Bottom row: Proof badge + Model */}
-        <div className="flex items-center justify-between pt-3 border-t border-zinc-800/50">
-          <ProofBadge status={badgeStatus} />
-          {s && (
-            <span className="text-xs text-zinc-600 font-mono">
+        {/* Model + Verified bar */}
+        {s ? (
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-medium text-zinc-500 font-mono">
               {s.modelName}
             </span>
-          )}
-        </div>
+            <span className="text-zinc-300 dark:text-zinc-700 text-xs" aria-hidden="true">
+              /
+            </span>
+            <ProofBadge status={badgeStatus} />
+          </div>
+        ) : null}
       </article>
     </Link>
   );

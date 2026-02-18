@@ -2,6 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
+html {
+  font-size: 18px;
+}
+
+@media (min-width: 640px) {
+  html {
+    font-size: 20px;
+  }
+}
+
 body {
-  @apply bg-zinc-950 text-zinc-100;
+  @apply bg-surface-50 text-zinc-800 antialiased;
+  font-kerning: normal;
+}
+
+:is(.dark) body {
+  @apply bg-surface-950 text-zinc-200;
+}
+
+/* Reduced motion: disable animations globally */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
