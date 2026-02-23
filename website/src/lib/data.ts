@@ -35,8 +35,8 @@ export function getStats(): Stats {
     (sum, a) => sum + (a.summary?.proof?.cycleCount ?? 0),
     0
   );
-  // $0.03 per billion cycles
-  const estimatedCost = (totalCycles / 1_000_000_000) * 0.03;
+  // $0.02 per billion cycles
+  const estimatedCost = (totalCycles / 1_000_000_000) * 0.02;
 
   return {
     articleCount: articles.length,

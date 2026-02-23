@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["host", "host-qwen25", "host-qwen05", "host-qwen05-freivalds", "host-freivalds", "host-llama-guard", "methods"]
+members = ["host", "host-qwen25", "host-qwen05", "host-freivalds", "host-llama-guard", "methods"]
 
 # Always optimize; building and running the guest takes much longer without optimization.
 [profile.dev]

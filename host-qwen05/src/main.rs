@@ -13,48 +13,38 @@ const HEAD_DIM: usize = 64;
 const KV_DIM: usize = NUM_KV_HEADS * HEAD_DIM; // 128
 const NUM_LAYERS: usize = 24;
 const VOCAB_SIZE: usize = 151936;
-const ACT_SCALE: i32 = 65536;
-const ACT_SHIFT: i32 = 16;
-// Per-row weight scales loaded from binary files (no global WEIGHT_SHIFT)
+const WEIGHT_SHIFT: i32 = 6;
+const ACT_SCALE: i32 = 256;
+const ACT_SHIFT: i32 = 8;
 
-// Layer weight element counts (i16 weights = 2 bytes each)
-const Q_PROJ_ELEMS: usize = HIDDEN_SIZE * HIDDEN_SIZE;
-const K_PROJ_ELEMS: usize = KV_DIM * HIDDEN_SIZE;
-const V_PROJ_ELEMS: usize = KV_DIM * HIDDEN_SIZE;
-const O_PROJ_ELEMS: usize = HIDDEN_SIZE * HIDDEN_SIZE;
-const GATE_PROJ_ELEMS: usize = INTERMEDIATE_SIZE * HIDDEN_SIZE;
-const UP_PROJ_ELEMS: usize = INTERMEDIATE_SIZE * HIDDEN_SIZE;
-const DOWN_PROJ_ELEMS: usize = HIDDEN_SIZE * INTERMEDIATE_SIZE;
+const EOS_TOKEN: u32 = 151643;
+
+// Layer binary layout sizes (for parsing .bin files)
+const Q_PROJ_BYTES: usize = HIDDEN_SIZE * HIDDEN_SIZE;
+const K_PROJ_BYTES: usize = KV_DIM * HIDDEN_SIZE;
+const V_PROJ_BYTES: usize = KV_DIM * HIDDEN_SIZE;
+const O_PROJ_BYTES: usize = HIDDEN_SIZE * HIDDEN_SIZE;
+const GATE_PROJ_BYTES: usize = INTERMEDIATE_SIZE * HIDDEN_SIZE;
+const UP_PROJ_BYTES: usize = INTERMEDIATE_SIZE * HIDDEN_SIZE;
+const DOWN_PROJ_BYTES: usize = HIDDEN_SIZE * INTERMEDIATE_SIZE;
 
 // ============================================================
-// Weight loading
+// Weight loading from binary .bin files
 // ============================================================
-
-const W32_SHIFT: i32 = 24; // i32 weight scale = 2^24
 
 struct LayerWeights {
-    q_scale: Vec<i32>,
-    q_proj: Vec<i16>,
-    k_scale: Vec<i32>,
-    k_proj: Vec<i16>,
-    v_scale: Vec<i32>,
-    v_proj: Vec<i16>,
-    o_scale: Vec<i32>,
-    o_proj: Vec<i16>,
-    gate_scale: Vec<i32>,
-    gate_proj: Vec<i16>,
-    up_scale: Vec<i32>,
-    up_proj: Vec<i16>,
-    down_scale: Vec<i32>,
-    down_proj: Vec<i16>,
+    q_proj: Vec<i8>,
+    k_proj: Vec<i8>,
+    v_proj: Vec<i8>,
+    o_proj: Vec<i8>,
+    gate_proj: Vec<i8>,
+    up_proj: Vec<i8>,
+    down_proj: Vec<i8>,
     q_bias: Vec<i32>,
     k_bias: Vec<i32>,
     v_bias: Vec<i32>,
     input_ln: Vec<i32>,
     post_attn_ln: Vec<i32>,
-    // Optional i32 high-precision weights for V-proj and O-proj
-    v_proj_i32: Option<Vec<i32>>,
-    o_proj_i32: Option<Vec<i32>>,
 }
 
 struct LayerHints {
@@ -67,12 +57,8 @@ struct LayerHints {
     down_hint: Vec<i64>,
 }
 
-fn slice_i16(data: &[u8], offset: usize, count: usize) -> Vec<i16> {
-    let byte_len = count * 2;
-    data[offset..offset + byte_len]
-        .chunks_exact(2)
-        .map(|chunk| i16::from_le_bytes([chunk[0], chunk[1]]))
-        .collect()
+fn slice_i8(data: &[u8], offset: usize, len: usize) -> Vec<i8> {
+    data[offset..offset + len].iter().map(|&b| b as i8).collect()
 }
 
 fn slice_i32(data: &[u8], offset: usize, count: usize) -> Vec<i32> {
@@ -83,11 +69,9 @@ fn slice_i32(data: &[u8], offset: usize, count: usize) -> Vec<i32> {
         .collect()
 }
 
-fn load_i16_from_file(path: &Path) -> Vec<i16> {
+fn load_i8_from_file(path: &Path) -> Vec<i8> {
     let bytes = fs::read(path).unwrap_or_else(|e| panic!("Failed to read {}: {}", path.display(), e));
-    bytes.chunks_exact(2)
-        .map(|chunk| i16::from_le_bytes([chunk[0], chunk[1]]))
-        .collect()
+    bytes.into_iter().map(|b| b as i8).collect()
 }
 
 fn load_i32_from_file(path: &Path) -> Vec<i32> {
@@ -104,21 +88,13 @@ fn load_layer_weights(weights_dir: &Path, layer: usize) -> LayerWeights {
         .unwrap_or_else(|e| panic!("Failed to read {}: {}", layer_path.display(), e));
 
     let mut offset = 0;
-    // Format: [scale_i32, matrix_i16] pairs for 7 projections, then biases, then norms
-    let q_scale = slice_i32(&data, offset, HIDDEN_SIZE); offset += HIDDEN_SIZE * 4;
-    let q_proj = slice_i16(&data, offset, Q_PROJ_ELEMS); offset += Q_PROJ_ELEMS * 2;
-    let k_scale = slice_i32(&data, offset, KV_DIM); offset += KV_DIM * 4;
-    let k_proj = slice_i16(&data, offset, K_PROJ_ELEMS); offset += K_PROJ_ELEMS * 2;
-    let v_scale = slice_i32(&data, offset, KV_DIM); offset += KV_DIM * 4;
-    let v_proj = slice_i16(&data, offset, V_PROJ_ELEMS); offset += V_PROJ_ELEMS * 2;
-    let o_scale = slice_i32(&data, offset, HIDDEN_SIZE); offset += HIDDEN_SIZE * 4;
-    let o_proj = slice_i16(&data, offset, O_PROJ_ELEMS); offset += O_PROJ_ELEMS * 2;
-    let gate_scale = slice_i32(&data, offset, INTERMEDIATE_SIZE); offset += INTERMEDIATE_SIZE * 4;
-    let gate_proj = slice_i16(&data, offset, GATE_PROJ_ELEMS); offset += GATE_PROJ_ELEMS * 2;
-    let up_scale = slice_i32(&data, offset, INTERMEDIATE_SIZE); offset += INTERMEDIATE_SIZE * 4;
-    let up_proj = slice_i16(&data, offset, UP_PROJ_ELEMS); offset += UP_PROJ_ELEMS * 2;
-    let down_scale = slice_i32(&data, offset, HIDDEN_SIZE); offset += HIDDEN_SIZE * 4;
-    let down_proj = slice_i16(&data, offset, DOWN_PROJ_ELEMS); offset += DOWN_PROJ_ELEMS * 2;
+    let q_proj = slice_i8(&data, offset, Q_PROJ_BYTES); offset += Q_PROJ_BYTES;
+    let k_proj = slice_i8(&data, offset, K_PROJ_BYTES); offset += K_PROJ_BYTES;
+    let v_proj = slice_i8(&data, offset, V_PROJ_BYTES); offset += V_PROJ_BYTES;
+    let o_proj = slice_i8(&data, offset, O_PROJ_BYTES); offset += O_PROJ_BYTES;
+    let gate_proj = slice_i8(&data, offset, GATE_PROJ_BYTES); offset += GATE_PROJ_BYTES;
+    let up_proj = slice_i8(&data, offset, UP_PROJ_BYTES); offset += UP_PROJ_BYTES;
+    let down_proj = slice_i8(&data, offset, DOWN_PROJ_BYTES); offset += DOWN_PROJ_BYTES;
     let q_bias = slice_i32(&data, offset, HIDDEN_SIZE); offset += HIDDEN_SIZE * 4;
     let k_bias = slice_i32(&data, offset, KV_DIM); offset += KV_DIM * 4;
     let v_bias = slice_i32(&data, offset, KV_DIM); offset += KV_DIM * 4;
@@ -128,38 +104,16 @@ fn load_layer_weights(weights_dir: &Path, layer: usize) -> LayerWeights {
     assert!(offset == data.len(),
         "Layer {}: parsed {} bytes but file has {} bytes", layer, offset, data.len());
 
-    // Try loading i32 high-precision V/O weights
-    let v32_path = weights_dir.join(format!("layer{}_v32.bin", layer));
-    let v_proj_i32 = if v32_path.exists() {
-        let bytes = fs::read(&v32_path).unwrap();
-        assert!(bytes.len() == V_PROJ_ELEMS * 4, "v32 size mismatch");
-        Some(bytes.chunks_exact(4).map(|c| i32::from_le_bytes([c[0],c[1],c[2],c[3]])).collect())
-    } else { None };
-
-    let o32_path = weights_dir.join(format!("layer{}_o32.bin", layer));
-    let o_proj_i32 = if o32_path.exists() {
-        let bytes = fs::read(&o32_path).unwrap();
-        assert!(bytes.len() == O_PROJ_ELEMS * 4, "o32 size mismatch");
-        Some(bytes.chunks_exact(4).map(|c| i32::from_le_bytes([c[0],c[1],c[2],c[3]])).collect())
-    } else { None };
-
-    if layer == 0 {
-        if v_proj_i32.is_some() { eprintln!("  Using i32 V-proj weights (scale=2^{})", W32_SHIFT); }
-        if o_proj_i32.is_some() { eprintln!("  Using i32 O-proj weights (scale=2^{})", W32_SHIFT); }
-    }
-
     LayerWeights {
-        q_scale, q_proj, k_scale, k_proj, v_scale, v_proj,
-        o_scale, o_proj, gate_scale, gate_proj, up_scale, up_proj,
-        down_scale, down_proj,
+        q_proj, k_proj, v_proj, o_proj,
+        gate_proj, up_proj, down_proj,
         q_bias, k_bias, v_bias,
         input_ln, post_attn_ln,
-        v_proj_i32, o_proj_i32,
     }
 }
 
 // ============================================================
-// Native forward pass math (for hint generation)
+// Native forward pass math (identical to guest integer arithmetic)
 // ============================================================
 
 #[inline(always)]
@@ -193,7 +147,8 @@ fn rms_norm(input: &[i32], gamma: &[i32], output: &mut [i32]) {
     }
 }
 
-fn matmul_i64(weight: &[i16], cols: usize, input: &[i32], output: &mut [i64], rows: usize) {
+/// Matrix-vector multiply returning pre-truncation i64 (for hints).
+fn matmul_i64(weight: &[i8], cols: usize, input: &[i32], output: &mut [i64], rows: usize) {
     for i in 0..rows {
         let mut sum: i64 = 0;
         let base = i * cols;
@@ -204,145 +159,18 @@ fn matmul_i64(weight: &[i16], cols: usize, input: &[i32], output: &mut [i64], ro
     }
 }
 
-fn matmul_w16(weight: &[i16], cols: usize, input: &[i32], output: &mut [i32], rows: usize, scales: &[i32]) {
-    for i in 0..rows {
-        let mut sum: i64 = 0;
-        let base = i * cols;
-        for j in 0..cols {
-            sum += weight[base + j] as i64 * input[j] as i64;
-        }
-        output[i] = (sum / scales[i] as i64) as i32;
-    }
-}
-
-fn matmul_w32(weight: &[i32], cols: usize, input: &[i32], output: &mut [i32], rows: usize) {
-    // i32 weights with fixed scale 2^W32_SHIFT. Dequant: output = sum >> W32_SHIFT
-    for i in 0..rows {
-        let mut sum: i64 = 0;
-        let base = i * cols;
-        for j in 0..cols {
-            sum += weight[base + j] as i64 * input[j] as i64;
-        }
-        output[i] = (sum >> W32_SHIFT) as i32;
-    }
-}
-
-fn host_transformer_layer(
-    input: &[i32], output: &mut [i32], pos: usize,
-    layer_idx: usize, max_positions: usize,
-    k_cache: &mut [i32], v_cache: &mut [i32],
-    lw: &LayerWeights,
-) {
-    let mut normed = vec![0i32; HIDDEN_SIZE];
-    rms_norm(input, &lw.input_ln, &mut normed);
-
-    let mut q = vec![0i32; HIDDEN_SIZE];
-    let mut k = vec![0i32; KV_DIM];
-    let mut v = vec![0i32; KV_DIM];
-    matmul_w16(&lw.q_proj, HIDDEN_SIZE, &normed, &mut q, HIDDEN_SIZE, &lw.q_scale);
-    matmul_w16(&lw.k_proj, HIDDEN_SIZE, &normed, &mut k, KV_DIM, &lw.k_scale);
-    if let Some(ref v32) = lw.v_proj_i32 {
-        matmul_w32(v32, HIDDEN_SIZE, &normed, &mut v, KV_DIM);
-    } else {
-        matmul_w16(&lw.v_proj, HIDDEN_SIZE, &normed, &mut v, KV_DIM, &lw.v_scale);
-    }
-
-    for i in 0..HIDDEN_SIZE { q[i] += lw.q_bias[i]; }
-    for i in 0..KV_DIM { k[i] += lw.k_bias[i]; v[i] += lw.v_bias[i]; }
-
-    for h in 0..NUM_HEADS {
-        apply_rope(&mut q[h * HEAD_DIM..(h + 1) * HEAD_DIM], pos, HEAD_DIM);
-    }
-    for h in 0..NUM_KV_HEADS {
-        apply_rope(&mut k[h * HEAD_DIM..(h + 1) * HEAD_DIM], pos, HEAD_DIM);
-    }
-
-    let cache_offset = layer_idx * max_positions * KV_DIM + pos * KV_DIM;
-    k_cache[cache_offset..cache_offset + KV_DIM].copy_from_slice(&k);
-    v_cache[cache_offset..cache_offset + KV_DIM].copy_from_slice(&v);
-
-    let kv_group = NUM_HEADS / NUM_KV_HEADS;
-    let seq_len = pos + 1;
-    let mut attn_out = vec![0i32; HIDDEN_SIZE];
-
-    for h in 0..NUM_HEADS {
-        let kv_h = h / kv_group;
-        let q_off = h * HEAD_DIM;
-        let mut max_score = i32::MIN;
-        let mut scores = vec![0i32; seq_len];
-        for t in 0..seq_len {
-            let k_off = layer_idx * max_positions * KV_DIM + t * KV_DIM + kv_h * HEAD_DIM;
-            let mut dot: i64 = 0;
-            for d in 0..HEAD_DIM { dot += q[q_off + d] as i64 * k_cache[k_off + d] as i64; }
-            scores[t] = (dot >> 19) as i32;
-            if scores[t] > max_score { max_score = scores[t]; }
-        }
-        let mut sum_exp: i64 = 0;
-        let mut weighted_v = vec![0i64; HEAD_DIM];
-        for t in 0..seq_len {
-            let w = int_exp(scores[t] - max_score) as i64;
-            sum_exp += w;
-            let v_off = layer_idx * max_positions * KV_DIM + t * KV_DIM + kv_h * HEAD_DIM;
-            for d in 0..HEAD_DIM { weighted_v[d] += w * v_cache[v_off + d] as i64; }
-        }
-        let sum_exp = if sum_exp == 0 { 1 } else { sum_exp };
-        for d in 0..HEAD_DIM {
-            attn_out[h * HEAD_DIM + d] = (weighted_v[d] / sum_exp) as i32;
-        }
-    }
-
-    let mut attn_proj = vec![0i32; HIDDEN_SIZE];
-    if let Some(ref o32) = lw.o_proj_i32 {
-        matmul_w32(o32, HIDDEN_SIZE, &attn_out, &mut attn_proj, HIDDEN_SIZE);
-    } else {
-        matmul_w16(&lw.o_proj, HIDDEN_SIZE, &attn_out, &mut attn_proj, HIDDEN_SIZE, &lw.o_scale);
-    }
-
-    let mut residual = vec![0i32; HIDDEN_SIZE];
-    for i in 0..HIDDEN_SIZE { residual[i] = input[i] + attn_proj[i]; }
-
-    rms_norm(&residual, &lw.post_attn_ln, &mut normed);
-
-    let mut gate = vec![0i32; INTERMEDIATE_SIZE];
-    let mut up = vec![0i32; INTERMEDIATE_SIZE];
-    matmul_w16(&lw.gate_proj, HIDDEN_SIZE, &normed, &mut gate, INTERMEDIATE_SIZE, &lw.gate_scale);
-    matmul_w16(&lw.up_proj, HIDDEN_SIZE, &normed, &mut up, INTERMEDIATE_SIZE, &lw.up_scale);
-
-    let mut mlp_h = vec![0i32; INTERMEDIATE_SIZE];
-    for i in 0..INTERMEDIATE_SIZE { mlp_h[i] = fmul(silu(gate[i]), up[i]); }
-
-    let mut mlp_out = vec![0i32; HIDDEN_SIZE];
-    matmul_w16(&lw.down_proj, INTERMEDIATE_SIZE, &mlp_h, &mut mlp_out, HIDDEN_SIZE, &lw.down_scale);
-
-    for i in 0..HIDDEN_SIZE { output[i] = residual[i] + mlp_out[i]; }
-}
-
 fn silu(x: i32) -> i32 {
-    // Piecewise linear sigmoid with 40 segments (max error ~1.1% for |SiLU|>0.05)
-    // Table: round(sigmoid(x_float) * ACT_SCALE) at x_float = -5.0, -4.75, ..., 4.75, 5.0
-    const SIG_TABLE: [i32; 41] = [
-        439, 562, 720, 922, 1179, 1506, 1921, 2446, 3108, 3938,
-        4971, 6249, 7812, 9702, 11955, 14595, 17625, 21025, 24743, 28693,
-        32768, 36843, 40793, 44511, 47911, 50941, 53581, 55834, 57724, 59287,
-        60565, 61598, 62428, 63090, 63615, 64030, 64357, 64614, 64816, 64974,
-        65097,
-    ];
-    const SEG_WIDTH: i32 = ACT_SCALE / 4; // 0.25 per segment
-    let threshold = 5 * ACT_SCALE;
-    if x >= threshold { return x; }
-    if x <= -threshold { return 0; }
-    let shifted = x + 5 * ACT_SCALE;
-    let seg = (shifted / SEG_WIDTH) as usize;
-    let seg = if seg > 39 { 39 } else { seg };
-    let frac = shifted - seg as i32 * SEG_WIDTH;
-    let sigmoid = SIG_TABLE[seg] + ((SIG_TABLE[seg + 1] - SIG_TABLE[seg]) * frac) / SEG_WIDTH;
+    let threshold = 4 * ACT_SCALE;
+    let sigmoid = if x < -threshold { 0i32 }
+    else if x > threshold { ACT_SCALE }
+    else { x / 8 + ACT_SCALE / 2 };
     fmul(x, sigmoid)
 }
 
 fn int_cos_sin(theta_fixed: i64) -> (i32, i32) {
-    const TWO_PI: i64 = 411775;
-    const HALF_PI: i64 = 102944;
-    const PI: i64 = 205887;
+    const TWO_PI: i64 = 1608;
+    const HALF_PI: i64 = 402;
+    const PI: i64 = 804;
     const SCALE: i64 = ACT_SCALE as i64;
 
     let mut t = theta_fixed % TWO_PI;
@@ -374,83 +202,71 @@ fn int_cos_sin(theta_fixed: i64) -> (i32, i32) {
 }
 
 fn apply_rope(vec: &mut [i32], pos: usize, head_dim: usize) {
-    // Qwen2.5 uses half-split RoPE: pair (d, d+half) not (d, d+1)
-    // freq_scaled[i] = round(1000000^(-i/32) * 65536), rope_theta=1000000
-    let freq_scaled: [i64; 32] = [
-        65536, 42558, 27636, 17947, 11654, 7568, 4915, 3191,
-        2072, 1346, 874, 568, 369, 239, 155, 101,
-        66, 43, 28, 18, 12, 8, 5, 3,
-        2, 1, 1, 1, 0, 0, 0, 0,
+    let freq_denom: [i64; 32] = [
+        1, 2, 2, 4, 6, 9, 13, 21,
+        32, 49, 75, 115, 178, 274, 422, 649,
+        1000, 1540, 2371, 3652, 5623, 8660, 13335, 20535,
+        31623, 48697, 74989, 115478, 177828, 273842, 421697, 649382,
     ];
-    let half = head_dim / 2;
-    for i in 0..half {
-        let freq = freq_scaled[i.min(31)];
-        let theta = pos as i64 * freq;
+    for i in (0..head_dim).step_by(2) {
+        let pair = i / 2;
+        let denom = freq_denom[pair.min(31)];
+        let theta = (pos as i64 * ACT_SCALE as i64) / denom;
         let (cos_t, sin_t) = int_cos_sin(theta);
         let x0 = vec[i];
-        let x1 = vec[i + half];
-        vec[i]        = fmul(x0, cos_t) - fmul(x1, sin_t);
-        vec[i + half] = fmul(x0, sin_t) + fmul(x1, cos_t);
+        let x1 = vec[i + 1];
+        vec[i] = fmul(x0, cos_t) - fmul(x1, sin_t);
+        vec[i + 1] = fmul(x0, sin_t) + fmul(x1, cos_t);
     }
 }
 
 fn int_exp(x: i32) -> i32 {
-    // Must match guest exactly for Freivalds consistency
     if x >= 0 { return ACT_SCALE; }
-    if x < -393216 { return 0; }
-    const EXP_TABLE: [i32; 7] = [65536, 24109, 8869, 3263, 1200, 442, 162];
+    if x < -1536 { return 0; }
+    const EXP_TABLE: [i32; 7] = [256, 94, 35, 13, 5, 2, 1];
     let neg_x = (-x) as usize;
-    let idx = neg_x / 65536;
-    let frac = (neg_x % 65536) as i32;
+    let idx = neg_x / 256;
+    let frac = (neg_x % 256) as i32;
     if idx >= 6 { return 0; }
     let y0 = EXP_TABLE[idx];
     let y1 = EXP_TABLE[idx + 1];
-    y0 + ((y1 - y0) * frac) / 65536
+    y0 + ((y1 - y0) * frac) / 256
 }
 
 // ============================================================
-// Native prefill forward pass: generates i64 hints
+// Prefill hint generation (native forward pass → i64 hints)
 // ============================================================
 
 fn generate_prefill_hints(
-    embed: &[i16],
+    embed: &[i8],
     layers: &[LayerWeights],
     input_tokens: &[u32],
     max_positions: usize,
 ) -> (Vec<LayerHints>, Vec<i32>, Vec<i32>, Vec<i32>) {
     let seq_len = input_tokens.len();
 
-    // Embed all tokens (i16 at scale ACT_SCALE — direct cast to i32)
+    // Embed all tokens
     let mut hidden = vec![0i32; seq_len * HIDDEN_SIZE];
     for t in 0..seq_len {
         let tok = input_tokens[t] as usize;
         if tok < VOCAB_SIZE {
             let base = tok * HIDDEN_SIZE;
             for i in 0..HIDDEN_SIZE {
-                hidden[t * HIDDEN_SIZE + i] = embed[base + i] as i32;
+                hidden[t * HIDDEN_SIZE + i] = (embed[base + i] as i32) * (ACT_SCALE / 64);
             }
         }
     }
 
-    // KV caches sized for prefill + decode
+    // KV caches sized for total positions (prefill + decode)
     let mut k_cache = vec![0i32; NUM_LAYERS * max_positions * KV_DIM];
     let mut v_cache = vec![0i32; NUM_LAYERS * max_positions * KV_DIM];
 
-    // Debug: print embedding hidden state for last token
-    {
-        let t = seq_len - 1;
-        let sq: f64 = (0..HIDDEN_SIZE).map(|i| { let v = hidden[t * HIDDEN_SIZE + i] as f64; v * v }).sum();
-        let rms = (sq / HIDDEN_SIZE as f64).sqrt();
-        eprintln!("  Embed: rms={:.1} float_equiv_rms={:.4}", rms, rms / ACT_SCALE as f64);
-    }
-
-    let kv_group = NUM_HEADS / NUM_KV_HEADS;
     let mut all_hints: Vec<LayerHints> = Vec::with_capacity(NUM_LAYERS);
 
     for layer_idx in 0..NUM_LAYERS {
         let lw = &layers[layer_idx];
 
-        // RMS norm
+        // RMS norm all tokens
         let mut normed = vec![0i32; seq_len * HIDDEN_SIZE];
         for t in 0..seq_len {
             rms_norm(
@@ -460,37 +276,43 @@ fn generate_prefill_hints(
             );
         }
 
-        // Q, K, V matmuls → i64 hints
+        // Q, K, V matmuls → store pre-truncation i64 hints
         let mut q_hint = vec![0i64; seq_len * HIDDEN_SIZE];
         let mut k_hint = vec![0i64; seq_len * KV_DIM];
         let mut v_hint = vec![0i64; seq_len * KV_DIM];
 
         for t in 0..seq_len {
-            matmul_i64(&lw.q_proj, HIDDEN_SIZE,
+            matmul_i64(
+                &lw.q_proj, HIDDEN_SIZE,
                 &normed[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE],
-                &mut q_hint[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE], HIDDEN_SIZE);
-            matmul_i64(&lw.k_proj, HIDDEN_SIZE,
+                &mut q_hint[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE],
+                HIDDEN_SIZE,
+            );
+            matmul_i64(
+                &lw.k_proj, HIDDEN_SIZE,
                 &normed[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE],
-                &mut k_hint[t * KV_DIM..(t + 1) * KV_DIM], KV_DIM);
-            matmul_i64(&lw.v_proj, HIDDEN_SIZE,
+                &mut k_hint[t * KV_DIM..(t + 1) * KV_DIM],
+                KV_DIM,
+            );
+            matmul_i64(
+                &lw.v_proj, HIDDEN_SIZE,
                 &normed[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE],
-                &mut v_hint[t * KV_DIM..(t + 1) * KV_DIM], KV_DIM);
+                &mut v_hint[t * KV_DIM..(t + 1) * KV_DIM],
+                KV_DIM,
+            );
         }
 
-        // Truncate + bias for continued forward pass (per-row scale division)
+        // Truncate and add biases for continued forward pass
         let mut q_trunc = vec![0i32; seq_len * HIDDEN_SIZE];
         let mut k_trunc = vec![0i32; seq_len * KV_DIM];
         let mut v_trunc = vec![0i32; seq_len * KV_DIM];
         for t in 0..seq_len {
             for i in 0..HIDDEN_SIZE {
-                q_trunc[t * HIDDEN_SIZE + i] = (q_hint[t * HIDDEN_SIZE + i] / lw.q_scale[i] as i64) as i32 + lw.q_bias[i];
+                q_trunc[t * HIDDEN_SIZE + i] = (q_hint[t * HIDDEN_SIZE + i] >> WEIGHT_SHIFT) as i32 + lw.q_bias[i];
             }
             for i in 0..KV_DIM {
-                k_trunc[t * KV_DIM + i] = (k_hint[t * KV_DIM + i] / lw.k_scale[i] as i64) as i32 + lw.k_bias[i];
-            }
-            // V: always use hint-based truncation to match guest
-            for i in 0..KV_DIM {
-                v_trunc[t * KV_DIM + i] = (v_hint[t * KV_DIM + i] / lw.v_scale[i] as i64) as i32 + lw.v_bias[i];
+                k_trunc[t * KV_DIM + i] = (k_hint[t * KV_DIM + i] >> WEIGHT_SHIFT) as i32 + lw.k_bias[i];
+                v_trunc[t * KV_DIM + i] = (v_hint[t * KV_DIM + i] >> WEIGHT_SHIFT) as i32 + lw.v_bias[i];
             }
         }
 
@@ -515,8 +337,10 @@ fn generate_prefill_hints(
                 .copy_from_slice(&v_trunc[t * KV_DIM..(t + 1) * KV_DIM]);
         }
 
-        // Causal attention
+        // Causal attention (per token)
+        let kv_group = NUM_HEADS / NUM_KV_HEADS;
         let mut attn_out = vec![0i32; seq_len * HIDDEN_SIZE];
+
         for t in 0..seq_len {
             let attn_seq_len = t + 1;
             for h in 0..NUM_HEADS {
@@ -531,7 +355,7 @@ fn generate_prefill_hints(
                     for d in 0..HEAD_DIM {
                         dot += q_trunc[q_off + d] as i64 * k_cache[k_off + d] as i64;
                     }
-                    scores[s] = (dot >> 19) as i32;
+                    scores[s] = (dot >> 11) as i32;
                     if scores[s] > max_score { max_score = scores[s]; }
                 }
 
@@ -554,18 +378,23 @@ fn generate_prefill_hints(
             }
         }
 
-        // O projection + residual (always use hint-based i16 path to match guest)
+        // O projection hint
         let mut o_hint = vec![0i64; seq_len * HIDDEN_SIZE];
-        let mut residual = vec![0i32; seq_len * HIDDEN_SIZE];
         for t in 0..seq_len {
-            matmul_i64(&lw.o_proj, HIDDEN_SIZE,
+            matmul_i64(
+                &lw.o_proj, HIDDEN_SIZE,
                 &attn_out[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE],
-                &mut o_hint[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE], HIDDEN_SIZE);
+                &mut o_hint[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE],
+                HIDDEN_SIZE,
+            );
         }
+
+        // Residual
+        let mut residual = vec![0i32; seq_len * HIDDEN_SIZE];
         for t in 0..seq_len {
             for i in 0..HIDDEN_SIZE {
                 residual[t * HIDDEN_SIZE + i] =
-                    hidden[t * HIDDEN_SIZE + i] + (o_hint[t * HIDDEN_SIZE + i] / lw.o_scale[i] as i64) as i32;
+                    hidden[t * HIDDEN_SIZE + i] + (o_hint[t * HIDDEN_SIZE + i] >> WEIGHT_SHIFT) as i32;
             }
         }
 
@@ -583,20 +412,26 @@ fn generate_prefill_hints(
         let mut gate_hint = vec![0i64; seq_len * INTERMEDIATE_SIZE];
         let mut up_hint = vec![0i64; seq_len * INTERMEDIATE_SIZE];
         for t in 0..seq_len {
-            matmul_i64(&lw.gate_proj, HIDDEN_SIZE,
+            matmul_i64(
+                &lw.gate_proj, HIDDEN_SIZE,
                 &normed2[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE],
-                &mut gate_hint[t * INTERMEDIATE_SIZE..(t + 1) * INTERMEDIATE_SIZE], INTERMEDIATE_SIZE);
-            matmul_i64(&lw.up_proj, HIDDEN_SIZE,
+                &mut gate_hint[t * INTERMEDIATE_SIZE..(t + 1) * INTERMEDIATE_SIZE],
+                INTERMEDIATE_SIZE,
+            );
+            matmul_i64(
+                &lw.up_proj, HIDDEN_SIZE,
                 &normed2[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE],
-                &mut up_hint[t * INTERMEDIATE_SIZE..(t + 1) * INTERMEDIATE_SIZE], INTERMEDIATE_SIZE);
+                &mut up_hint[t * INTERMEDIATE_SIZE..(t + 1) * INTERMEDIATE_SIZE],
+                INTERMEDIATE_SIZE,
+            );
         }
 
-        // SiLU(gate) * up → down_input (per-row scales)
+        // SiLU(gate) * up
         let mut down_input = vec![0i32; seq_len * INTERMEDIATE_SIZE];
         for t in 0..seq_len {
             for i in 0..INTERMEDIATE_SIZE {
-                let g = (gate_hint[t * INTERMEDIATE_SIZE + i] / lw.gate_scale[i] as i64) as i32;
-                let u = (up_hint[t * INTERMEDIATE_SIZE + i] / lw.up_scale[i] as i64) as i32;
+                let g = (gate_hint[t * INTERMEDIATE_SIZE + i] >> WEIGHT_SHIFT) as i32;
+                let u = (up_hint[t * INTERMEDIATE_SIZE + i] >> WEIGHT_SHIFT) as i32;
                 down_input[t * INTERMEDIATE_SIZE + i] = fmul(silu(g), u);
             }
         }
@@ -604,16 +439,19 @@ fn generate_prefill_hints(
         // Down hint
         let mut down_hint = vec![0i64; seq_len * HIDDEN_SIZE];
         for t in 0..seq_len {
-            matmul_i64(&lw.down_proj, INTERMEDIATE_SIZE,
+            matmul_i64(
+                &lw.down_proj, INTERMEDIATE_SIZE,
                 &down_input[t * INTERMEDIATE_SIZE..(t + 1) * INTERMEDIATE_SIZE],
-                &mut down_hint[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE], HIDDEN_SIZE);
+                &mut down_hint[t * HIDDEN_SIZE..(t + 1) * HIDDEN_SIZE],
+                HIDDEN_SIZE,
+            );
         }
 
-        // Update hidden (down_proj per-row scale)
+        // Update hidden states
         for t in 0..seq_len {
             for i in 0..HIDDEN_SIZE {
                 hidden[t * HIDDEN_SIZE + i] =
-                    residual[t * HIDDEN_SIZE + i] + (down_hint[t * HIDDEN_SIZE + i] / lw.down_scale[i] as i64) as i32;
+                    residual[t * HIDDEN_SIZE + i] + (down_hint[t * HIDDEN_SIZE + i] >> WEIGHT_SHIFT) as i32;
             }
         }
 
@@ -622,33 +460,23 @@ fn generate_prefill_hints(
             gate_hint, up_hint, down_hint,
         });
 
-        // Per-layer diagnostics
-        let t = seq_len - 1;
-        let rms_f = |s: &[i32], off: usize, n: usize| -> f64 {
-            let sq: f64 = (0..n).map(|i| { let v = s[off + i] as f64; v * v }).sum();
-            (sq / n as f64).sqrt() / ACT_SCALE as f64
-        };
-        let h_rms = rms_f(&hidden, t * HIDDEN_SIZE, HIDDEN_SIZE);
-        let r_rms = rms_f(&residual, t * HIDDEN_SIZE, HIDDEN_SIZE);
-        eprintln!("  L{:>2}: hidden_rms={:.4} resid_rms={:.4}",
-            layer_idx, h_rms, r_rms);
+        if layer_idx % 4 == 0 || layer_idx == NUM_LAYERS - 1 {
+            eprintln!("  Prefill hint: layer {}/{} complete", layer_idx + 1, NUM_LAYERS);
+        }
     }
 
-    // Return hints + final hidden state (last token after all layers) + KV caches
+    // Return hints + final hidden state (last token) + KV caches
     let final_hidden = hidden[(seq_len - 1) * HIDDEN_SIZE..seq_len * HIDDEN_SIZE].to_vec();
     (all_hints, final_hidden, k_cache, v_cache)
 }
 
 // ============================================================
-// Decode hint generation (autoregressive with i64 hint collection)
+// Restricted argmax (must match guest exactly)
 // ============================================================
 
-const EOS_TOKEN: u32 = 151643;
-
 fn argmax_like_guest(
-    embed: &[i16], final_h: &[i32], valid_tokens: &[u32], generated: &[u32],
+    embed: &[i8], final_h: &[i32], valid_tokens: &[u32], generated: &[u32],
 ) -> u32 {
-    // Must match guest's argmax_logits exactly
     let mut best_tok = 0u32;
     let mut best_val = i64::MIN;
     for &v in valid_tokens {
@@ -659,6 +487,7 @@ fn argmax_like_guest(
         for j in 0..HIDDEN_SIZE {
             sum += embed[base + j] as i64 * final_h[j] as i64;
         }
+        // Repetition penalty: halve positive scores, double negative scores
         if sum > 0 {
             for &g in generated {
                 if g == v { sum /= 2; break; }
@@ -676,8 +505,12 @@ fn argmax_like_guest(
     best_tok
 }
 
+// ============================================================
+// Decode hint generation (autoregressive with i64 hint collection)
+// ============================================================
+
 fn generate_decode_hints(
-    embed: &[i16],
+    embed: &[i8],
     layers: &[LayerWeights],
     final_norm: &[i32],
     valid_tokens: &[u32],
@@ -688,9 +521,6 @@ fn generate_decode_hints(
     max_output_tokens: usize,
     max_positions: usize,
 ) -> (Vec<u32>, Vec<LayerHints>) {
-    // Returns (output_tokens, per_layer_decode_hints)
-    // Each LayerHints entry holds concatenated hints for ALL decode tokens at that layer
-
     let kv_group = NUM_HEADS / NUM_KV_HEADS;
 
     // First token from prefill
@@ -720,7 +550,7 @@ fn generate_decode_hints(
         if tok_usize < VOCAB_SIZE {
             let base = tok_usize * HIDDEN_SIZE;
             for i in 0..HIDDEN_SIZE {
-                hidden[i] = embed[base + i] as i32;
+                hidden[i] = (embed[base + i] as i32) * (ACT_SCALE / 64);
             }
         }
 
@@ -746,11 +576,11 @@ fn generate_decode_hints(
             let mut k = vec![0i32; KV_DIM];
             let mut v = vec![0i32; KV_DIM];
             for i in 0..HIDDEN_SIZE {
-                q[i] = (q_h[i] / lw.q_scale[i] as i64) as i32 + lw.q_bias[i];
+                q[i] = (q_h[i] >> WEIGHT_SHIFT) as i32 + lw.q_bias[i];
             }
             for i in 0..KV_DIM {
-                k[i] = (k_h[i] / lw.k_scale[i] as i64) as i32 + lw.k_bias[i];
-                v[i] = (v_h[i] / lw.v_scale[i] as i64) as i32 + lw.v_bias[i];
+                k[i] = (k_h[i] >> WEIGHT_SHIFT) as i32 + lw.k_bias[i];
+                v[i] = (v_h[i] >> WEIGHT_SHIFT) as i32 + lw.v_bias[i];
             }
 
             // RoPE
@@ -780,7 +610,7 @@ fn generate_decode_hints(
                     for d in 0..HEAD_DIM {
                         dot += q[q_off + d] as i64 * k_cache[k_off + d] as i64;
                     }
-                    scores[s] = (dot >> 19) as i32;
+                    scores[s] = (dot >> 11) as i32;
                     if scores[s] > max_score { max_score = scores[s]; }
                 }
                 let mut sum_exp: i64 = 0;
@@ -806,7 +636,7 @@ fn generate_decode_hints(
             // Residual
             let mut residual = vec![0i32; HIDDEN_SIZE];
             for i in 0..HIDDEN_SIZE {
-                residual[i] = hidden[i] + (o_h[i] / lw.o_scale[i] as i64) as i32;
+                residual[i] = hidden[i] + (o_h[i] >> WEIGHT_SHIFT) as i32;
             }
 
             // Post-attention norm
@@ -822,8 +652,8 @@ fn generate_decode_hints(
             // SiLU(gate) * up
             let mut down_input = vec![0i32; INTERMEDIATE_SIZE];
             for i in 0..INTERMEDIATE_SIZE {
-                let g = (gate_h[i] / lw.gate_scale[i] as i64) as i32;
-                let u = (up_h[i] / lw.up_scale[i] as i64) as i32;
+                let g = (gate_h[i] >> WEIGHT_SHIFT) as i32;
+                let u = (up_h[i] >> WEIGHT_SHIFT) as i32;
                 down_input[i] = fmul(silu(g), u);
             }
 
@@ -833,7 +663,7 @@ fn generate_decode_hints(
 
             // Update hidden
             for i in 0..HIDDEN_SIZE {
-                hidden[i] = residual[i] + (down_h[i] / lw.down_scale[i] as i64) as i32;
+                hidden[i] = residual[i] + (down_h[i] >> WEIGHT_SHIFT) as i32;
             }
 
             // Append hints for this token
@@ -852,9 +682,8 @@ fn generate_decode_hints(
         output_tokens.push(tok);
     }
 
-    // decode_count = tokens that were actually embedded and processed through layers
     let decode_count = output_tokens.len() - 1;
-    eprintln!("Decode hint generation: {} output tokens, {} decode steps", output_tokens.len(), decode_count);
+    eprintln!("Decode hints: {} output tokens, {} decode steps", output_tokens.len(), decode_count);
 
     (output_tokens, all_decode_hints)
 }
@@ -889,7 +718,6 @@ fn main() {
                 max_output_tokens = args[i].parse::<u32>().expect("--output-tokens must be a number");
             }
             "--prove" => {}
-            "--host-predict" => {}
             other => {
                 eprintln!("Unknown argument: {}", other);
             }
@@ -925,24 +753,20 @@ fn main() {
 
     let num_input = input_tokens.len();
 
-    println!("=== Verifiable LLM Inference (Freivalds-Optimized Prefill) ===");
+    println!("=== Verifiable LLM Inference (Freivalds-Optimized) ===");
     println!("Model: Qwen2.5-0.5B-Instruct (24 layers, 494M params)");
-    println!("Quantization: W16A32 (i16 weights, i32 activations)");
-    println!("Optimization: Freivalds prefill + decode (mod 2^31-1, 1 rep)");
+    println!("Quantization: W8A32 (i8 weights, i32 activations)");
+    println!("Optimization: Freivalds verification (mod 2^31-1, 1 rep, ~2^-31 soundness)");
     println!("Input: {} tokens, Max output: {} tokens", num_input, max_output_tokens);
 
     // --- Load weights ---
     println!("\nLoading weights from {}...", weights_dir.display());
     let load_start = Instant::now();
 
-    // Load i16 embedding (high precision) for host-predict, plus i8 for guest env
-    let embed16_path = weights_dir.join("embed16.bin");
-    let embed_data_i16 = load_i16_from_file(&embed16_path);
-    assert!(embed_data_i16.len() == VOCAB_SIZE * HIDDEN_SIZE,
-        "embed16.bin: expected {} elements, got {}", VOCAB_SIZE * HIDDEN_SIZE, embed_data_i16.len());
-    println!("  embed16.bin: {} MB (i16, scale=ACT_SCALE)", embed_data_i16.len() * 2 / 1024 / 1024);
-
-    // i8 embed no longer needed — guest now uses i16 embedding directly
+    let embed_path = weights_dir.join("embed.bin");
+    let embed_data = load_i8_from_file(&embed_path);
+    assert!(embed_data.len() == VOCAB_SIZE * HIDDEN_SIZE);
+    println!("  embed.bin: {} MB", embed_data.len() / 1024 / 1024);
 
     let layers: Vec<LayerWeights> = (0..NUM_LAYERS)
         .map(|i| {
@@ -964,7 +788,7 @@ fn main() {
 
     // Load English-only token list for restricted argmax
     let eng_path = weights_dir.join("english_tokens.bin");
-    let eng_data = std::fs::read(&eng_path).expect("Failed to read english_tokens.bin");
+    let eng_data = fs::read(&eng_path).expect("Failed to read english_tokens.bin");
     let valid_token_count = u32::from_le_bytes(eng_data[0..4].try_into().unwrap());
     let valid_tokens: Vec<u32> = (0..valid_token_count as usize)
         .map(|i| u32::from_le_bytes(eng_data[4 + i * 4..8 + i * 4].try_into().unwrap()))
@@ -979,125 +803,21 @@ fn main() {
     let hint_start = Instant::now();
     let total_positions = input_tokens.len() + max_output_tokens as usize;
     let (all_hints, final_hidden, mut k_cache, mut v_cache) =
-        generate_prefill_hints(&embed_data_i16, &layers, &input_tokens, total_positions);
+        generate_prefill_hints(&embed_data, &layers, &input_tokens, total_positions);
     let hint_time = hint_start.elapsed();
 
     let total_hint_elements: usize = all_hints.iter().map(|h| {
         h.q_hint.len() + h.k_hint.len() + h.v_hint.len() +
         h.o_hint.len() + h.gate_hint.len() + h.up_hint.len() + h.down_hint.len()
     }).sum();
-    println!("Hint generation: {:?} ({:.1} MB hint data)",
+    println!("Prefill hints: {:?} ({:.1} MB hint data)",
              hint_time, (total_hint_elements * 8) as f64 / 1024.0 / 1024.0);
 
-    // --host-predict: autoregressive generation using native forward pass, skip zkVM
-    let do_host_predict = std::env::args().any(|a| a == "--host-predict");
-    if do_host_predict {
-        const EOS_TOKEN: u32 = 151645; // <|im_end|>
-
-        // Dump final hidden state for comparison with float32
-        let dump_path = "/tmp/int_hidden.json";
-        let hidden_json: Vec<String> = final_hidden.iter().map(|x| x.to_string()).collect();
-        fs::write(dump_path, format!("[{}]", hidden_json.join(","))).unwrap();
-        eprintln!("Dumped final hidden state to {}", dump_path);
-
-        // Per-layer hidden states are dumped in generate_prefill_hints via DUMP_LAYERS env var
-
-        let rep_penalty: f64 = std::env::var("REP_PENALTY")
-            .ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
-        if rep_penalty != 1.0 {
-            eprintln!("Repetition penalty: {}", rep_penalty);
-        }
-
-        let argmax_restricted = |hidden: &[i32], generated: &[u32], verbose: bool| -> (u32, i64) {
-            let mut final_h = vec![0i32; HIDDEN_SIZE];
-            rms_norm(hidden, &final_norm, &mut final_h);
-            let mut scores: Vec<(u32, i64)> = Vec::new();
-            for &v in &valid_tokens {
-                let v_usize = v as usize;
-                if v_usize >= VOCAB_SIZE { continue; }
-                let mut sum: i64 = 0;
-                let base = v_usize * HIDDEN_SIZE;
-                for j in 0..HIDDEN_SIZE {
-                    sum += embed_data_i16[base + j] as i64 * final_h[j] as i64;
-                }
-                // Apply repetition penalty
-                if rep_penalty != 1.0 && generated.contains(&v) {
-                    if sum > 0 {
-                        sum = (sum as f64 / rep_penalty) as i64;
-                    } else {
-                        sum = (sum as f64 * rep_penalty) as i64;
-                    }
-                }
-                scores.push((v, sum));
-            }
-            scores.sort_by(|a, b| b.1.cmp(&a.1));
-            if verbose && scores.len() >= 5 {
-                eprint!("  Top5:");
-                for i in 0..5 {
-                    eprint!(" {}({})", scores[i].0, scores[i].1);
-                }
-                eprintln!();
-            }
-            (scores[0].0, scores[0].1)
-        };
-
-        // First token from prefill
-        let (first_tok, first_logit) = argmax_restricted(&final_hidden, &[], true);
-        println!("\n=== Host-Predict Autoregressive Generation ===");
-        println!("Token 0: {} (logit={})", first_tok, first_logit);
-
-        let mut output_tokens: Vec<u32> = vec![first_tok];
-        let seq_len = input_tokens.len();
-
-        // Autoregressive decode loop
-        for step in 1..max_output_tokens as usize {
-            let prev_tok = *output_tokens.last().unwrap();
-            if prev_tok == EOS_TOKEN {
-                println!("  [EOS reached at step {}]", step);
-                break;
-            }
-
-            // Embed the previous token (i16 at ACT_SCALE — direct cast)
-            let mut hidden = vec![0i32; HIDDEN_SIZE];
-            let tok_usize = prev_tok as usize;
-            if tok_usize < VOCAB_SIZE {
-                let base = tok_usize * HIDDEN_SIZE;
-                for i in 0..HIDDEN_SIZE {
-                    hidden[i] = embed_data_i16[base + i] as i32;
-                }
-            }
-
-            // Run through all 24 layers
-            let pos = seq_len + step - 1; // position in sequence
-            let mut layer_out = vec![0i32; HIDDEN_SIZE];
-            for l in 0..NUM_LAYERS {
-                host_transformer_layer(
-                    &hidden, &mut layer_out, pos,
-                    l, total_positions,
-                    &mut k_cache, &mut v_cache,
-                    &layers[l],
-                );
-                std::mem::swap(&mut hidden, &mut layer_out);
-            }
-
-            // Argmax
-            let verbose = step < 10;
-            let (tok, logit) = argmax_restricted(&hidden, &output_tokens, verbose);
-            println!("Token {}: {} (logit={})", step, tok, logit);
-            output_tokens.push(tok);
-        }
-
-        println!("\n=== Generated {} tokens ===", output_tokens.len());
-        println!("Token IDs: {:?}", output_tokens);
-        println!("Total time: {:?}", load_start.elapsed());
-        return;
-    }
-
-    // --- Generate Decode Hints ---
+    // --- Generate decode hints ---
     println!("\n--- Generating Decode Hints (Native Forward Pass) ---");
     let decode_hint_start = Instant::now();
     let (decode_output_tokens, decode_hints) = generate_decode_hints(
-        &embed_data_i16, &layers, &final_norm, &valid_tokens,
+        &embed_data, &layers, &final_norm, &valid_tokens,
         &final_hidden, &mut k_cache, &mut v_cache,
         num_input, max_output_tokens as usize, total_positions,
     );
@@ -1124,34 +844,25 @@ fn main() {
         env_builder.write(&input_tokens).unwrap();
         // 2. Max output tokens (serde)
         env_builder.write(&max_output_tokens).unwrap();
-        // 3. Embedding table (i16, raw)
-        env_builder.write_slice(&embed_data_i16);
-        // 4. Per-layer: weights + hints
+        // 3. Embedding table (raw i8)
+        env_builder.write_slice(&embed_data);
+        // 4. Per-layer: weights + prefill hints
         for l in 0..NUM_LAYERS {
             let lw = &layers[l];
             let lh = &all_hints[l];
-
-            // Weights (per-row scales before each matrix)
-            env_builder.write_slice(&lw.q_scale);
+            // Weights
             env_builder.write_slice(&lw.q_proj);
-            env_builder.write_slice(&lw.k_scale);
             env_builder.write_slice(&lw.k_proj);
-            env_builder.write_slice(&lw.v_scale);
             env_builder.write_slice(&lw.v_proj);
-            env_builder.write_slice(&lw.o_scale);
             env_builder.write_slice(&lw.o_proj);
-            env_builder.write_slice(&lw.gate_scale);
             env_builder.write_slice(&lw.gate_proj);
-            env_builder.write_slice(&lw.up_scale);
             env_builder.write_slice(&lw.up_proj);
-            env_builder.write_slice(&lw.down_scale);
             env_builder.write_slice(&lw.down_proj);
             env_builder.write_slice(&lw.q_bias);
             env_builder.write_slice(&lw.k_bias);
             env_builder.write_slice(&lw.v_bias);
             env_builder.write_slice(&lw.input_ln);
             env_builder.write_slice(&lw.post_attn_ln);
-
             // Hints (i64)
             env_builder.write_slice(&lh.q_hint);
             env_builder.write_slice(&lh.k_hint);
@@ -1263,6 +974,6 @@ fn main() {
     }
 
     println!("\n=== Summary ===");
-    println!("Qwen2.5-0.5B: {} input → {} output tokens. Prefill + Decode: Freivalds-verified (1 rep).",
+    println!("Qwen2.5-0.5B: {} input → {} output tokens. Freivalds-verified (1 rep, ~2^-31 soundness).",
              num_input, out_toks.len());
 }

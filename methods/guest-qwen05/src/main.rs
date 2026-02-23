@@ -26,21 +26,21 @@ const NUM_KV_HEADS: usize = 2;
 const HEAD_DIM: usize = 64;
 const NUM_LAYERS: usize = 24;
 const VOCAB_SIZE: usize = 151936;
-const KV_DIM: usize = NUM_KV_HEADS * HEAD_DIM; // 128
+const KV_DIM: usize = NUM_KV_HEADS * HEAD_DIM; // 2 * 64 = 128
 
 // Quantization constants
-const ACT_SCALE: i32 = 65536;
-const ACT_SHIFT: i32 = 16;
-// Per-row weight scales loaded from binary files (no global WEIGHT_SHIFT)
+const ACT_SCALE: i32 = 256;
+const ACT_SHIFT: i32 = 8;
+const WEIGHT_SHIFT: i32 = 6; // log2(64)
 
-// Mersenne prime for Freivalds verification
+/// Mersenne prime for modular Freivalds verification
 const P: u64 = (1u64 << 31) - 1;
 
 // EOS token for Qwen2.5
 const EOS_TOKEN: u32 = 151643;
 
 // ============================================================
-// Raw I/O helpers
+// Raw I/O helpers (word-aligned, no serde overhead)
 // ============================================================
 
 fn read_i8_raw(count: usize) -> Vec<i8> {
@@ -54,23 +54,6 @@ fn read_i8_raw(count: usize) -> Vec<i8> {
             if result.len() < count {
                 result.push(byte as i8);
             }
-        }
-    }
-    result
-}
-
-fn read_i16_raw(count: usize) -> Vec<i16> {
-    let word_count = (count + 1) / 2;
-    let mut words = vec![0u32; word_count];
-    env::read_slice(&mut words);
-    let mut result = Vec::with_capacity(count);
-    for &w in &words {
-        let b = w.to_le_bytes();
-        if result.len() < count {
-            result.push(i16::from_le_bytes([b[0], b[1]]));
-        }
-        if result.len() < count {
-            result.push(i16::from_le_bytes([b[2], b[3]]));
         }
     }
     result
@@ -95,7 +78,7 @@ fn read_u32_raw(count: usize) -> Vec<u32> {
 }
 
 // ============================================================
-// Modular arithmetic for Freivalds
+// Modular arithmetic helpers
 // ============================================================
 
 #[inline(always)]
@@ -106,25 +89,6 @@ fn mod_p(x: u64) -> u64 {
     r
 }
 
-// Division-free mod P for i16 weights (|x| < 2^15 ≪ P, no reduction needed)
-#[inline(always)]
-fn i16_mod_p(x: i16) -> u64 {
-    if x >= 0 { x as u64 } else { (P as i64 + x as i64) as u64 }
-}
-
-// Division-free mod P for i32 activations (|x| < 2^31 ≤ P+1)
-#[inline(always)]
-fn i32_mod_p(x: i32) -> u64 {
-    let xi = x as i64;
-    if xi >= 0 {
-        if xi as u64 >= P { 0 } else { xi as u64 }
-    } else {
-        let r = xi + P as i64;
-        if r >= 0 { r as u64 } else { (r + P as i64) as u64 }
-    }
-}
-
-// Division-free mod P for i64 hints (uses bit manipulation via mod_p)
 #[inline(always)]
 fn i64_mod_p(x: i64) -> u64 {
     if x >= 0 {
@@ -147,7 +111,7 @@ fn add_mod_p(a: u64, b: u64) -> u64 {
 }
 
 // ============================================================
-// FNV-1a hash for Fiat-Shamir
+// FNV-1a hash for Fiat-Shamir randomness derivation
 // ============================================================
 
 fn hash_i64_slice(data: &[i64]) -> u64 {
@@ -187,34 +151,45 @@ fn gen_random_vector(seed: u64, len: usize) -> Vec<u64> {
 // Freivalds verification
 // ============================================================
 
+/// Verify W × X == Y using modular Freivalds.
+///
+/// W: [rows × cols] i8 weights (row-major)
+/// X: [seq_len][cols] i32 inputs (row-major)
+/// Y: [seq_len][rows] i64 hints (row-major, pre-truncation)
+/// r: [seq_len] random vector mod P
+///
+/// Checks: W × (X × r) == Y × r (mod P)
 fn freivalds_verify(
-    weight: &[i16], cols: usize, rows: usize,
+    weight: &[i8], cols: usize, rows: usize,
     input: &[i32],
     hint: &[i64],
     r: &[u64],
     seq_len: usize,
 ) {
+    // Step 1: Xr[j] = sum_t X[t][j] * r[t]  (mod P)
     let mut xr = vec![0u64; cols];
     for t in 0..seq_len {
         let rt = r[t];
         let x_base = t * cols;
         for j in 0..cols {
-            let x_mod = i32_mod_p(input[x_base + j]);
+            let x_mod = i64_mod_p(input[x_base + j] as i64);
             xr[j] = add_mod_p(xr[j], mul_mod_p(x_mod, rt));
         }
     }
 
+    // Step 2: W_Xr[i] = sum_j W[i][j] * Xr[j]  (mod P)
     let mut w_xr = vec![0u64; rows];
     for i in 0..rows {
         let mut sum = 0u64;
         let w_base = i * cols;
         for j in 0..cols {
-            let w_mod = i16_mod_p(weight[w_base + j]);
+            let w_mod = i64_mod_p(weight[w_base + j] as i64);
             sum = add_mod_p(sum, mul_mod_p(w_mod, xr[j]));
         }
         w_xr[i] = sum;
     }
 
+    // Step 3: Yr[i] = sum_t Y[t][i] * r[t]  (mod P)
     let mut yr = vec![0u64; rows];
     for t in 0..seq_len {
         let rt = r[t];
@@ -225,13 +200,18 @@ fn freivalds_verify(
         }
     }
 
+    // Step 4: Check W_Xr == Yr
     for i in 0..rows {
-        assert!(w_xr[i] == yr[i], "Freivalds failed at row {}", i);
+        assert!(
+            w_xr[i] == yr[i],
+            "Freivalds verification failed at row {}: {} != {}",
+            i, w_xr[i], yr[i]
+        );
     }
 }
 
 // ============================================================
-// Math functions
+// Standard math functions
 // ============================================================
 
 #[inline(always)]
@@ -265,43 +245,18 @@ fn rms_norm(input: &[i32], gamma: &[i32], output: &mut [i32]) {
     }
 }
 
-fn matmul_w16(weight: &[i16], cols: usize, input: &[i32], output: &mut [i32], rows: usize, scales: &[i32]) {
-    for i in 0..rows {
-        let mut sum: i64 = 0;
-        let base = i * cols;
-        for j in 0..cols {
-            sum += weight[base + j] as i64 * input[j] as i64;
-        }
-        output[i] = (sum / scales[i] as i64) as i32;
-    }
-}
-
 fn silu(x: i32) -> i32 {
-    // Piecewise linear sigmoid with 40 segments (max error ~1.1% for |SiLU|>0.05)
-    // Table: round(sigmoid(x_float) * ACT_SCALE) at x_float = -5.0, -4.75, ..., 4.75, 5.0
-    const SIG_TABLE: [i32; 41] = [
-        439, 562, 720, 922, 1179, 1506, 1921, 2446, 3108, 3938,
-        4971, 6249, 7812, 9702, 11955, 14595, 17625, 21025, 24743, 28693,
-        32768, 36843, 40793, 44511, 47911, 50941, 53581, 55834, 57724, 59287,
-        60565, 61598, 62428, 63090, 63615, 64030, 64357, 64614, 64816, 64974,
-        65097,
-    ];
-    const SEG_WIDTH: i32 = ACT_SCALE / 4; // 0.25 per segment
-    let threshold = 5 * ACT_SCALE;
-    if x >= threshold { return x; }
-    if x <= -threshold { return 0; }
-    let shifted = x + 5 * ACT_SCALE;
-    let seg = (shifted / SEG_WIDTH) as usize;
-    let seg = if seg > 39 { 39 } else { seg };
-    let frac = shifted - seg as i32 * SEG_WIDTH;
-    let sigmoid = SIG_TABLE[seg] + ((SIG_TABLE[seg + 1] - SIG_TABLE[seg]) * frac) / SEG_WIDTH;
+    let threshold = 4 * ACT_SCALE;
+    let sigmoid = if x < -threshold { 0i32 }
+    else if x > threshold { ACT_SCALE }
+    else { x / 8 + ACT_SCALE / 2 };
     fmul(x, sigmoid)
 }
 
 fn int_cos_sin(theta_fixed: i64) -> (i32, i32) {
-    const TWO_PI: i64 = 411775;
-    const HALF_PI: i64 = 102944;
-    const PI: i64 = 205887;
+    const TWO_PI: i64 = 1608;
+    const HALF_PI: i64 = 402;
+    const PI: i64 = 804;
     const SCALE: i64 = ACT_SCALE as i64;
 
     let mut t = theta_fixed % TWO_PI;
@@ -333,148 +288,44 @@ fn int_cos_sin(theta_fixed: i64) -> (i32, i32) {
 }
 
 fn apply_rope(vec: &mut [i32], pos: usize, head_dim: usize) {
-    // Qwen2.5 uses half-split RoPE: pair (d, d+half) not (d, d+1)
-    // freq_scaled[i] = round(1000000^(-i/32) * 65536), rope_theta=1000000
-    let freq_scaled: [i64; 32] = [
-        65536, 42558, 27636, 17947, 11654, 7568, 4915, 3191,
-        2072, 1346, 874, 568, 369, 239, 155, 101,
-        66, 43, 28, 18, 12, 8, 5, 3,
-        2, 1, 1, 1, 0, 0, 0, 0,
+    let freq_denom: [i64; 32] = [
+        1, 2, 2, 4, 6, 9, 13, 21,
+        32, 49, 75, 115, 178, 274, 422, 649,
+        1000, 1540, 2371, 3652, 5623, 8660, 13335, 20535,
+        31623, 48697, 74989, 115478, 177828, 273842, 421697, 649382,
     ];
-    let half = head_dim / 2;
-    for i in 0..half {
-        let freq = freq_scaled[i.min(31)];
-        let theta = pos as i64 * freq;
+
+    for i in (0..head_dim).step_by(2) {
+        let pair = i / 2;
+        let denom = freq_denom[pair.min(31)];
+        let theta = (pos as i64 * ACT_SCALE as i64) / denom;
         let (cos_t, sin_t) = int_cos_sin(theta);
         let x0 = vec[i];
-        let x1 = vec[i + half];
-        vec[i]        = fmul(x0, cos_t) - fmul(x1, sin_t);
-        vec[i + half] = fmul(x0, sin_t) + fmul(x1, cos_t);
+        let x1 = vec[i + 1];
+        vec[i] = fmul(x0, cos_t) - fmul(x1, sin_t);
+        vec[i + 1] = fmul(x0, sin_t) + fmul(x1, cos_t);
     }
 }
 
 #[inline(always)]
 fn int_exp(x: i32) -> i32 {
     if x >= 0 { return ACT_SCALE; }
-    if x < -393216 { return 0; }
-    const EXP_TABLE: [i32; 7] = [65536, 24109, 8869, 3263, 1200, 442, 162];
+    if x < -1536 { return 0; }
+    const EXP_TABLE: [i32; 7] = [256, 94, 35, 13, 5, 2, 1];
     let neg_x = (-x) as usize;
-    let idx = neg_x / 65536;
-    let frac = (neg_x % 65536) as i32;
+    let idx = neg_x / 256;
+    let frac = (neg_x % 256) as i32;
     if idx >= 6 { return 0; }
     let y0 = EXP_TABLE[idx];
     let y1 = EXP_TABLE[idx + 1];
-    y0 + ((y1 - y0) * frac) / 65536
-}
-
-// ============================================================
-// Transformer layer (direct matmul, used for decode)
-// ============================================================
-
-fn transformer_layer(
-    input: &[i32],
-    output: &mut [i32],
-    pos: usize,
-    k_cache: &mut [i32],
-    v_cache: &mut [i32],
-    q_proj: &[i16], k_proj: &[i16], v_proj: &[i16], o_proj: &[i16],
-    gate_proj: &[i16], up_proj: &[i16], down_proj: &[i16],
-    q_bias: &[i32], k_bias: &[i32], v_bias: &[i32],
-    q_scale: &[i32], k_scale: &[i32], v_scale: &[i32], o_scale: &[i32],
-    gate_scale: &[i32], up_scale: &[i32], down_scale: &[i32],
-    input_ln: &[i32], post_attn_ln: &[i32],
-) {
-    let mut normed = vec![0i32; HIDDEN_SIZE];
-    rms_norm(input, input_ln, &mut normed);
-
-    let mut q = vec![0i32; HIDDEN_SIZE];
-    let mut k = vec![0i32; KV_DIM];
-    let mut v = vec![0i32; KV_DIM];
-
-    matmul_w16(q_proj, HIDDEN_SIZE, &normed, &mut q, HIDDEN_SIZE, q_scale);
-    matmul_w16(k_proj, HIDDEN_SIZE, &normed, &mut k, KV_DIM, k_scale);
-    matmul_w16(v_proj, HIDDEN_SIZE, &normed, &mut v, KV_DIM, v_scale);
-
-    for i in 0..HIDDEN_SIZE { q[i] += q_bias[i]; }
-    for i in 0..KV_DIM { k[i] += k_bias[i]; v[i] += v_bias[i]; }
-
-    for h in 0..NUM_HEADS {
-        apply_rope(&mut q[h * HEAD_DIM..(h + 1) * HEAD_DIM], pos, HEAD_DIM);
-    }
-    for h in 0..NUM_KV_HEADS {
-        apply_rope(&mut k[h * HEAD_DIM..(h + 1) * HEAD_DIM], pos, HEAD_DIM);
-    }
-
-    let cache_offset = pos * KV_DIM;
-    k_cache[cache_offset..cache_offset + KV_DIM].copy_from_slice(&k);
-    v_cache[cache_offset..cache_offset + KV_DIM].copy_from_slice(&v);
-
-    let kv_group = NUM_HEADS / NUM_KV_HEADS;
-    let seq_len = pos + 1;
-    let mut attn_out = vec![0i32; HIDDEN_SIZE];
-
-    for h in 0..NUM_HEADS {
-        let kv_h = h / kv_group;
-        let q_off = h * HEAD_DIM;
-
-        let mut max_score = i32::MIN;
-        let mut scores = vec![0i32; seq_len];
-
-        for t in 0..seq_len {
-            let k_off = t * KV_DIM + kv_h * HEAD_DIM;
-            let mut dot: i64 = 0;
-            for d in 0..HEAD_DIM {
-                dot += q[q_off + d] as i64 * k_cache[k_off + d] as i64;
-            }
-            scores[t] = (dot >> 19) as i32;
-            if scores[t] > max_score { max_score = scores[t]; }
-        }
-
-        let mut sum_exp: i64 = 0;
-        let mut weighted_v = vec![0i64; HEAD_DIM];
-
-        for t in 0..seq_len {
-            let w = int_exp(scores[t] - max_score) as i64;
-            sum_exp += w;
-            let v_off = t * KV_DIM + kv_h * HEAD_DIM;
-            for d in 0..HEAD_DIM {
-                weighted_v[d] += w * v_cache[v_off + d] as i64;
-            }
-        }
-
-        let sum_exp = if sum_exp == 0 { 1 } else { sum_exp };
-        for d in 0..HEAD_DIM {
-            attn_out[h * HEAD_DIM + d] = (weighted_v[d] / sum_exp) as i32;
-        }
-    }
-
-    let mut attn_proj = vec![0i32; HIDDEN_SIZE];
-    matmul_w16(o_proj, HIDDEN_SIZE, &attn_out, &mut attn_proj, HIDDEN_SIZE, o_scale);
-
-    let mut residual = vec![0i32; HIDDEN_SIZE];
-    for i in 0..HIDDEN_SIZE { residual[i] = input[i] + attn_proj[i]; }
-
-    rms_norm(&residual, post_attn_ln, &mut normed);
-
-    let mut gate = vec![0i32; INTERMEDIATE_SIZE];
-    let mut up = vec![0i32; INTERMEDIATE_SIZE];
-    matmul_w16(gate_proj, HIDDEN_SIZE, &normed, &mut gate, INTERMEDIATE_SIZE, gate_scale);
-    matmul_w16(up_proj, HIDDEN_SIZE, &normed, &mut up, INTERMEDIATE_SIZE, up_scale);
-
-    let mut mlp_h = vec![0i32; INTERMEDIATE_SIZE];
-    for i in 0..INTERMEDIATE_SIZE { mlp_h[i] = fmul(silu(gate[i]), up[i]); }
-
-    let mut mlp_out = vec![0i32; HIDDEN_SIZE];
-    matmul_w16(down_proj, INTERMEDIATE_SIZE, &mlp_h, &mut mlp_out, HIDDEN_SIZE, down_scale);
-
-    for i in 0..HIDDEN_SIZE { output[i] = residual[i] + mlp_out[i]; }
+    y0 + ((y1 - y0) * frac) / 256
 }
 
 // ============================================================
 // Helpers
 // ============================================================
 
-fn argmax_logits(embed: &[i16], final_h: &[i32], valid_tokens: &[u32], generated: &[u32]) -> u32 {
+fn argmax_logits(embed: &[i8], final_h: &[i32], valid_tokens: &[u32], generated: &[u32]) -> u32 {
     let mut best_tok = 0u32;
     let mut best_val = i64::MIN;
     for &v in valid_tokens {
@@ -485,7 +336,7 @@ fn argmax_logits(embed: &[i16], final_h: &[i32], valid_tokens: &[u32], generated
         for j in 0..HIDDEN_SIZE {
             sum += embed[base + j] as i64 * final_h[j] as i64;
         }
-        // Repetition penalty: if token was already generated, halve its score
+        // Repetition penalty: halve positive scores, double negative scores
         if sum > 0 {
             for &g in generated {
                 if g == v {
@@ -496,7 +347,7 @@ fn argmax_logits(embed: &[i16], final_h: &[i32], valid_tokens: &[u32], generated
         } else {
             for &g in generated {
                 if g == v {
-                    sum *= 2; // make negative scores more negative
+                    sum *= 2;
                     break;
                 }
             }
@@ -509,20 +360,8 @@ fn argmax_logits(embed: &[i16], final_h: &[i32], valid_tokens: &[u32], generated
     best_tok
 }
 
-fn embed_token(embed: &[i16], tok: u32, hidden: &mut [i32]) {
-    let tok = tok as usize;
-    if tok < VOCAB_SIZE {
-        let base = tok * HIDDEN_SIZE;
-        for i in 0..HIDDEN_SIZE {
-            hidden[i] = embed[base + i] as i32;
-        }
-    } else {
-        for i in 0..HIDDEN_SIZE { hidden[i] = 0; }
-    }
-}
-
 // ============================================================
-// Main
+// Main: Layer-first processing with Freivalds verification
 // ============================================================
 
 fn main() {
@@ -537,34 +376,11 @@ fn main() {
     // 26=final norm, 27=logits/argmax, 28=total prefill, 29=total decode
     let mut profile = vec![0u64; 30];
 
-    // --- Read embedding (i16 at ACT_SCALE) ---
+    // --- Read embedding ---
     let c_load = env::cycle_count();
-    let embed = read_i16_raw(VOCAB_SIZE * HIDDEN_SIZE);
+    let embed = read_i8_raw(VOCAB_SIZE * HIDDEN_SIZE);
 
-    // --- Read layer weights + hints (layer-first for prefill) ---
-    struct LayerWeights {
-        q_scale: Vec<i32>,
-        q_proj: Vec<i16>,
-        k_scale: Vec<i32>,
-        k_proj: Vec<i16>,
-        v_scale: Vec<i32>,
-        v_proj: Vec<i16>,
-        o_scale: Vec<i32>,
-        o_proj: Vec<i16>,
-        gate_scale: Vec<i32>,
-        gate_proj: Vec<i16>,
-        up_scale: Vec<i32>,
-        up_proj: Vec<i16>,
-        down_scale: Vec<i32>,
-        down_proj: Vec<i16>,
-        q_bias: Vec<i32>,
-        k_bias: Vec<i32>,
-        v_bias: Vec<i32>,
-        input_ln: Vec<i32>,
-        post_attn_ln: Vec<i32>,
-    }
-
-    // Embed all input tokens (i16 at ACT_SCALE — direct cast to i32)
+    // --- Embedding (all input tokens) ---
     let c_embed = env::cycle_count();
     let mut hidden = vec![0i32; seq_len * HIDDEN_SIZE];
     for t in 0..seq_len {
@@ -572,7 +388,7 @@ fn main() {
         if tok < VOCAB_SIZE {
             let base = tok * HIDDEN_SIZE;
             for i in 0..HIDDEN_SIZE {
-                hidden[t * HIDDEN_SIZE + i] = embed[base + i] as i32;
+                hidden[t * HIDDEN_SIZE + i] = (embed[base + i] as i32) * (ACT_SCALE / 64);
             }
         }
     }
@@ -583,8 +399,24 @@ fn main() {
     let mut all_k = vec![0i32; NUM_LAYERS * layer_cache_size];
     let mut all_v = vec![0i32; NUM_LAYERS * layer_cache_size];
 
+    // Layer weights stored for reuse in decode phase
+    struct LayerWeights {
+        q_proj: Vec<i8>,
+        k_proj: Vec<i8>,
+        v_proj: Vec<i8>,
+        o_proj: Vec<i8>,
+        gate_proj: Vec<i8>,
+        up_proj: Vec<i8>,
+        down_proj: Vec<i8>,
+        q_bias: Vec<i32>,
+        k_bias: Vec<i32>,
+        v_bias: Vec<i32>,
+        input_ln: Vec<i32>,
+        post_attn_ln: Vec<i32>,
+    }
+
     // ================================================================
-    // PREFILL: Layer-first with Freivalds verification
+    // PREFILL: Layer-first with Freivalds verification (1 rep)
     // ================================================================
     let c_prefill = env::cycle_count();
 
@@ -594,22 +426,14 @@ fn main() {
         let c_layer = env::cycle_count();
 
         // Read layer weights (keep for decode phase)
-        // Format: [scale, matrix] pairs for each of 7 projections, then biases, then norms
         let lw = LayerWeights {
-            q_scale: read_i32_raw(HIDDEN_SIZE),
-            q_proj: read_i16_raw(HIDDEN_SIZE * HIDDEN_SIZE),
-            k_scale: read_i32_raw(KV_DIM),
-            k_proj: read_i16_raw(KV_DIM * HIDDEN_SIZE),
-            v_scale: read_i32_raw(KV_DIM),
-            v_proj: read_i16_raw(KV_DIM * HIDDEN_SIZE),
-            o_scale: read_i32_raw(HIDDEN_SIZE),
-            o_proj: read_i16_raw(HIDDEN_SIZE * HIDDEN_SIZE),
-            gate_scale: read_i32_raw(INTERMEDIATE_SIZE),
-            gate_proj: read_i16_raw(INTERMEDIATE_SIZE * HIDDEN_SIZE),
-            up_scale: read_i32_raw(INTERMEDIATE_SIZE),
-            up_proj: read_i16_raw(INTERMEDIATE_SIZE * HIDDEN_SIZE),
-            down_scale: read_i32_raw(HIDDEN_SIZE),
-            down_proj: read_i16_raw(HIDDEN_SIZE * INTERMEDIATE_SIZE),
+            q_proj: read_i8_raw(HIDDEN_SIZE * HIDDEN_SIZE),
+            k_proj: read_i8_raw(KV_DIM * HIDDEN_SIZE),
+            v_proj: read_i8_raw(KV_DIM * HIDDEN_SIZE),
+            o_proj: read_i8_raw(HIDDEN_SIZE * HIDDEN_SIZE),
+            gate_proj: read_i8_raw(INTERMEDIATE_SIZE * HIDDEN_SIZE),
+            up_proj: read_i8_raw(INTERMEDIATE_SIZE * HIDDEN_SIZE),
+            down_proj: read_i8_raw(HIDDEN_SIZE * INTERMEDIATE_SIZE),
             q_bias: read_i32_raw(HIDDEN_SIZE),
             k_bias: read_i32_raw(KV_DIM),
             v_bias: read_i32_raw(KV_DIM),
@@ -626,7 +450,7 @@ fn main() {
         let up_hint = read_i64_raw(seq_len * INTERMEDIATE_SIZE);
         let down_hint = read_i64_raw(seq_len * HIDDEN_SIZE);
 
-        // Fiat-Shamir randomness from all hints
+        // Derive Fiat-Shamir randomness from all hints for this layer
         let mut seed = hash_i64_slice(&q_hint);
         seed = hash_combine(seed, hash_i64_slice(&k_hint));
         seed = hash_combine(seed, hash_i64_slice(&v_hint));
@@ -637,7 +461,7 @@ fn main() {
 
         let r1 = gen_random_vector(seed, seq_len);
 
-        // RMS norm all tokens
+        // --- Step 1: RMS norm all tokens ---
         let mut normed = vec![0i32; seq_len * HIDDEN_SIZE];
         for t in 0..seq_len {
             rms_norm(
@@ -647,26 +471,26 @@ fn main() {
             );
         }
 
-        // Verify Q, K, V (1 rep, ~2^-31 soundness)
+        // --- Step 2: Verify Q, K, V hints (1 rep, ~2^-31 soundness) ---
         freivalds_verify(&lw.q_proj, HIDDEN_SIZE, HIDDEN_SIZE, &normed, &q_hint, &r1, seq_len);
         freivalds_verify(&lw.k_proj, HIDDEN_SIZE, KV_DIM, &normed, &k_hint, &r1, seq_len);
         freivalds_verify(&lw.v_proj, HIDDEN_SIZE, KV_DIM, &normed, &v_hint, &r1, seq_len);
 
-        // Truncate + bias (per-row scale division instead of global WEIGHT_SHIFT)
+        // Truncate Q, K, V hints to i32 and add biases
         let mut q_vals = vec![0i32; seq_len * HIDDEN_SIZE];
         let mut k_vals = vec![0i32; seq_len * KV_DIM];
         let mut v_vals = vec![0i32; seq_len * KV_DIM];
         for t in 0..seq_len {
             for i in 0..HIDDEN_SIZE {
-                q_vals[t * HIDDEN_SIZE + i] = (q_hint[t * HIDDEN_SIZE + i] / lw.q_scale[i] as i64) as i32 + lw.q_bias[i];
+                q_vals[t * HIDDEN_SIZE + i] = (q_hint[t * HIDDEN_SIZE + i] >> WEIGHT_SHIFT) as i32 + lw.q_bias[i];
             }
             for i in 0..KV_DIM {
-                k_vals[t * KV_DIM + i] = (k_hint[t * KV_DIM + i] / lw.k_scale[i] as i64) as i32 + lw.k_bias[i];
-                v_vals[t * KV_DIM + i] = (v_hint[t * KV_DIM + i] / lw.v_scale[i] as i64) as i32 + lw.v_bias[i];
+                k_vals[t * KV_DIM + i] = (k_hint[t * KV_DIM + i] >> WEIGHT_SHIFT) as i32 + lw.k_bias[i];
+                v_vals[t * KV_DIM + i] = (v_hint[t * KV_DIM + i] >> WEIGHT_SHIFT) as i32 + lw.v_bias[i];
             }
         }
 
-        // RoPE + KV cache
+        // --- Step 3: RoPE + KV cache ---
         for t in 0..seq_len {
             for h in 0..NUM_HEADS {
                 apply_rope(
@@ -687,7 +511,7 @@ fn main() {
                 .copy_from_slice(&v_vals[t * KV_DIM..(t + 1) * KV_DIM]);
         }
 
-        // Causal attention
+        // --- Step 4: Causal attention (per token) ---
         let kv_group = NUM_HEADS / NUM_KV_HEADS;
         let mut attn_out = vec![0i32; seq_len * HIDDEN_SIZE];
 
@@ -705,7 +529,7 @@ fn main() {
                     for d in 0..HEAD_DIM {
                         dot += q_vals[q_off + d] as i64 * all_k[k_off + d] as i64;
                     }
-                    scores[s] = (dot >> 19) as i32;
+                    scores[s] = (dot >> 11) as i32;
                     if scores[s] > max_score { max_score = scores[s]; }
                 }
 
@@ -728,19 +552,19 @@ fn main() {
             }
         }
 
-        // Verify O
+        // --- Step 5: Verify O hint ---
         freivalds_verify(&lw.o_proj, HIDDEN_SIZE, HIDDEN_SIZE, &attn_out, &o_hint, &r1, seq_len);
 
-        // Residual (o_proj uses per-row scale)
+        // Residual connection
         let mut residual = vec![0i32; seq_len * HIDDEN_SIZE];
         for t in 0..seq_len {
             for i in 0..HIDDEN_SIZE {
                 residual[t * HIDDEN_SIZE + i] =
-                    hidden[t * HIDDEN_SIZE + i] + (o_hint[t * HIDDEN_SIZE + i] / lw.o_scale[i] as i64) as i32;
+                    hidden[t * HIDDEN_SIZE + i] + (o_hint[t * HIDDEN_SIZE + i] >> WEIGHT_SHIFT) as i32;
             }
         }
 
-        // Post-attention norm
+        // --- Step 6: Post-attention norm ---
         let mut normed2 = vec![0i32; seq_len * HIDDEN_SIZE];
         for t in 0..seq_len {
             rms_norm(
@@ -750,43 +574,42 @@ fn main() {
             );
         }
 
-        // Verify gate, up
+        // --- Step 7: Verify gate, up hints ---
         freivalds_verify(&lw.gate_proj, HIDDEN_SIZE, INTERMEDIATE_SIZE, &normed2, &gate_hint, &r1, seq_len);
         freivalds_verify(&lw.up_proj, HIDDEN_SIZE, INTERMEDIATE_SIZE, &normed2, &up_hint, &r1, seq_len);
 
-        // SiLU(gate) * up (per-row scales)
+        // --- Step 8: SiLU(gate) * up ---
         let mut down_input = vec![0i32; seq_len * INTERMEDIATE_SIZE];
         for t in 0..seq_len {
             for i in 0..INTERMEDIATE_SIZE {
-                let g = (gate_hint[t * INTERMEDIATE_SIZE + i] / lw.gate_scale[i] as i64) as i32;
-                let u = (up_hint[t * INTERMEDIATE_SIZE + i] / lw.up_scale[i] as i64) as i32;
+                let g = (gate_hint[t * INTERMEDIATE_SIZE + i] >> WEIGHT_SHIFT) as i32;
+                let u = (up_hint[t * INTERMEDIATE_SIZE + i] >> WEIGHT_SHIFT) as i32;
                 down_input[t * INTERMEDIATE_SIZE + i] = fmul(silu(g), u);
             }
         }
 
-        // Verify down
+        // --- Step 9: Verify down hint ---
         freivalds_verify(&lw.down_proj, INTERMEDIATE_SIZE, HIDDEN_SIZE, &down_input, &down_hint, &r1, seq_len);
 
-        // Final residual → update hidden (down_proj uses per-row scale)
+        // --- Step 10: Final residual ---
         for t in 0..seq_len {
             for i in 0..HIDDEN_SIZE {
                 hidden[t * HIDDEN_SIZE + i] =
-                    residual[t * HIDDEN_SIZE + i] + (down_hint[t * HIDDEN_SIZE + i] / lw.down_scale[i] as i64) as i32;
+                    residual[t * HIDDEN_SIZE + i] + (down_hint[t * HIDDEN_SIZE + i] >> WEIGHT_SHIFT) as i32;
             }
         }
 
-        profile[layer_idx + 1] += env::cycle_count() - c_layer;
+        profile[layer_idx + 1] = env::cycle_count() - c_layer;
         layers.push(lw);
     }
 
-    // Read final norm
+    // --- Read final norm + English token list ---
     let final_norm = read_i32_raw(HIDDEN_SIZE);
-    // Read English-only token list for restricted argmax
     let valid_token_count: u32 = env::read();
     let valid_tokens = read_u32_raw(valid_token_count as usize);
     profile[0] = env::cycle_count() - c_load;
 
-    // First output token from prefill hidden state (last token)
+    // --- First output token from prefill hidden state (last token) ---
     let c_norm = env::cycle_count();
     let mut final_h = vec![0i32; HIDDEN_SIZE];
     rms_norm(&hidden[(seq_len - 1) * HIDDEN_SIZE..seq_len * HIDDEN_SIZE], &final_norm, &mut final_h);
@@ -799,7 +622,7 @@ fn main() {
     profile[28] = env::cycle_count() - c_prefill;
 
     // ================================================================
-    // DECODE: Layer-first with Freivalds verification
+    // DECODE: Layer-first with Freivalds verification (1 rep)
     // ================================================================
     let c_decode = env::cycle_count();
 
@@ -823,7 +646,7 @@ fn main() {
             if tok < VOCAB_SIZE {
                 let base = tok * HIDDEN_SIZE;
                 for i in 0..HIDDEN_SIZE {
-                    decode_hidden[s * HIDDEN_SIZE + i] = embed[base + i] as i32;
+                    decode_hidden[s * HIDDEN_SIZE + i] = (embed[base + i] as i32) * (ACT_SCALE / 64);
                 }
             }
         }
@@ -876,11 +699,11 @@ fn main() {
                 let mut k_val = vec![0i32; KV_DIM];
                 let mut v_val = vec![0i32; KV_DIM];
                 for i in 0..HIDDEN_SIZE {
-                    q[i] = (dq_hint[s * HIDDEN_SIZE + i] / lw.q_scale[i] as i64) as i32 + lw.q_bias[i];
+                    q[i] = (dq_hint[s * HIDDEN_SIZE + i] >> WEIGHT_SHIFT) as i32 + lw.q_bias[i];
                 }
                 for i in 0..KV_DIM {
-                    k_val[i] = (dk_hint[s * KV_DIM + i] / lw.k_scale[i] as i64) as i32 + lw.k_bias[i];
-                    v_val[i] = (dv_hint[s * KV_DIM + i] / lw.v_scale[i] as i64) as i32 + lw.v_bias[i];
+                    k_val[i] = (dk_hint[s * KV_DIM + i] >> WEIGHT_SHIFT) as i32 + lw.k_bias[i];
+                    v_val[i] = (dv_hint[s * KV_DIM + i] >> WEIGHT_SHIFT) as i32 + lw.v_bias[i];
                 }
 
                 // RoPE
@@ -909,7 +732,7 @@ fn main() {
                         for d in 0..HEAD_DIM {
                             dot += q[q_off + d] as i64 * all_k[k_off + d] as i64;
                         }
-                        scores[t] = (dot >> 19) as i32;
+                        scores[t] = (dot >> 11) as i32;
                         if scores[t] > max_score { max_score = scores[t]; }
                     }
                     let mut sum_exp: i64 = 0;
@@ -933,7 +756,7 @@ fn main() {
                 let mut residual = vec![0i32; HIDDEN_SIZE];
                 for i in 0..HIDDEN_SIZE {
                     residual[i] = decode_hidden[s * HIDDEN_SIZE + i]
-                        + (do_hint[s * HIDDEN_SIZE + i] / lw.o_scale[i] as i64) as i32;
+                        + (do_hint[s * HIDDEN_SIZE + i] >> WEIGHT_SHIFT) as i32;
                 }
 
                 // Post-attention norm (save for Freivalds)
@@ -945,15 +768,15 @@ fn main() {
 
                 // SiLU(gate) * up → down_input (save for Freivalds)
                 for i in 0..INTERMEDIATE_SIZE {
-                    let g = (dgate_hint[s * INTERMEDIATE_SIZE + i] / lw.gate_scale[i] as i64) as i32;
-                    let u = (dup_hint[s * INTERMEDIATE_SIZE + i] / lw.up_scale[i] as i64) as i32;
+                    let g = (dgate_hint[s * INTERMEDIATE_SIZE + i] >> WEIGHT_SHIFT) as i32;
+                    let u = (dup_hint[s * INTERMEDIATE_SIZE + i] >> WEIGHT_SHIFT) as i32;
                     saved_down_input[s * INTERMEDIATE_SIZE + i] = fmul(silu(g), u);
                 }
 
                 // Update hidden (trust down hint)
                 for i in 0..HIDDEN_SIZE {
                     decode_hidden[s * HIDDEN_SIZE + i] =
-                        residual[i] + (ddown_hint[s * HIDDEN_SIZE + i] / lw.down_scale[i] as i64) as i32;
+                        residual[i] + (ddown_hint[s * HIDDEN_SIZE + i] >> WEIGHT_SHIFT) as i32;
                 }
             }
 

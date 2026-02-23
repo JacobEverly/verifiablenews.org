@@ -138,7 +138,7 @@ function formatTime(seconds: number): string {
 }
 
 function formatCost(cycles: number): string {
-  const cost = (cycles / 1_000_000_000) * 0.03;
+  const cost = (cycles / 1_000_000_000) * 0.02;
   if (cost < 0.01) {
     return `<$0.01`;
   }

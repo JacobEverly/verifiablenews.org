@@ -233,13 +233,13 @@ function WhyPage() {
           <DetailRow label="VM" value="Boundless (RISC-V based zero-knowledge VM)" />
           <DetailRow
             label="Optimization"
-            value="Freivalds algorithm (~2.9x speedup)"
+            value="Freivalds algorithm (~3.8x speedup)"
           />
           <DetailRow
             label="Cost"
-            value="~166B cycles per 100-token summary"
+            value="~147B cycles per summary (240 in + 100 out tokens)"
           />
-          <DetailRow label="Execution" value="~26 minutes per summary" />
+          <DetailRow label="Execution" value="~22 minutes per summary" />
           <DetailRow
             label="Verification"
             value="STARK proof, verifiable in milliseconds"

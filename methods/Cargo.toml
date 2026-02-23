@@ -7,4 +7,4 @@ edition = "2021"
 risc0-build = { version = "^3.0.5" }
 
 [package.metadata.risc0]
-methods = ["guest", "guest-qwen25", "guest-qwen05", "guest-qwen05-freivalds", "guest-freivalds", "guest-llama-guard"]
+methods = ["guest", "guest-qwen25", "guest-qwen05", "guest-freivalds", "guest-llama-guard"]

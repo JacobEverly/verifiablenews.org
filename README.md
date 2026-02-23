@@ -21,15 +21,16 @@ The `website/` directory contains a live demo that summarizes news articles usin
 
 ## Benchmarks
 
-| Model | Params | Tokens | Cycles | Exec Time | Est. Cost |
-|-------|--------|--------|--------|-----------|-----------|
-| TinyStories-656K | 656K | 1 | 6.8M | 56ms | <$0.01 |
-| SmolLM2-135M | 135M | 100 | 121B | ~909s | $8.50-15.70 |
-| SmolLM2-135M (Freivalds) | 135M | 100 | 26.9B | ~277s | $1.89-3.49 |
-| **Qwen2.5-0.5B (Freivalds)** | **494M** | **100** | **~166B** | **~26 min** | **~$11-22** |
-| Qwen2.5-1.5B | 1.54B | 500 | ~7-8T | ~14-17h | $487-904 |
+| Model | Params | Input | Output | Cycles | Exec Time | Est. Cost |
+|-------|--------|-------|--------|--------|-----------|-----------|
+| TinyStories-656K | 656K | 1 | 1 | 6.8M | 56ms | <$0.01 |
+| SmolLM2-135M | 135M | 100 | 1 | 121B | ~909s | $2.42 |
+| SmolLM2-135M (Freivalds) | 135M | 100 | 1 | 26.9B | ~277s | $0.54 |
+| **Qwen2.5-0.5B (fully optimized)** | **494M** | **240** | **100** | **146.8B** | **~22 min** | **$2.94** |
+| **Llama-Guard-3-1B** (safety classifier) | **1,000M** | **211** | **2** | **79.7B** | **~15 min** | **$1.59** |
+| Qwen2.5-1.5B | 1.54B | 500 | -- | ~7-8T | ~14-17h | ~$140 |
 
-Cost estimates assume Boundless proving at $0.07-0.13 per billion cycles.
+Cost estimates assume Boundless proving at $0.02 per billion cycles.
 
 ## How It Works
 
@@ -111,7 +112,7 @@ Matrix multiplication dominates zkVM cycle counts. The Freivalds optimization re
 4. Random vectors derived via Fiat-Shamir (FNV-1a hash of all hint data)
 5. Soundness error ~2^-31 per matmul
 
-For Qwen2.5-0.5B, this reduces cycles from ~358B to ~166B for a 100-token summary -- roughly a **2.9x speedup**.
+For Qwen2.5-0.5B (240 input + 100 output tokens), the full optimized pipeline (Freivalds verification, W8A32 quantization, expert vocab argmax) runs in **146.8B cycles** -- a **~2.4x speedup** over naive execution.
 
 ### Weight Streaming
 

@@ -6,11 +6,11 @@ We ran full forward passes of increasingly large language models inside RISC Zer
 
 | Model | Params | Tokens | Cycles | Time | Cost* | MMLU |
 |---|---|---|---|---|---|---|
-| TinyStories-656K | 656K | 1 | 6.8M | 56ms | $0.0005 | N/A |
-| SmolLM2-135M | 135M | 100 | 121B | 909s | $8-16 | 27.5 |
-| **Qwen2.5-1.5B** | **1,540M** | **500** | **~7T** | **~14-17h** | **$487-904** | **60.9** |
+| TinyStories-656K | 656K | 1 | 6.8M | 56ms | <$0.01 | N/A |
+| SmolLM2-135M | 135M | 100 | 121B | 909s | $2.42 | 27.5 |
+| **Qwen2.5-1.5B** | **1,540M** | **500** | **~7T** | **~14-17h** | **~$140** | **60.9** |
 
-*Cost at Boundless rates ($0.07-0.13 per billion cycles)
+*Cost at Boundless rates ($0.02 per billion cycles)
 
 Each step represents a ~50-60x increase in compute. The capability jump spans from a toy model (TinyStories) to a legitimately capable LLM that scores 60.9 on MMLU.
 
@@ -102,7 +102,7 @@ For 100-token sequences, we implemented full range-reduced trigonometry: map the
 
 ### Results
 
-**121 billion cycles, ~909 seconds, $8.50-15.70/inference at Boundless rates.**
+**121 billion cycles, ~909 seconds, $2.42/inference at Boundless rates ($0.02/B cycles).**
 
 The predicted next token was 436 ("was"). Scaling from Phase 1 was roughly 17,800x in cycles — driven by 200x more parameters, 100x more tokens, and the overhead of real attention computation.
 
@@ -199,7 +199,7 @@ With that fix, the execution proceeded smoothly:
 - **Memory**: 6.1 GB RSS on the host process, stable throughout
 - **Progress**: Estimated ~9-11% through the 500-token sequence (tokens 45-55 of 500)
 
-Extrapolating from the partial run confirms our projections: **~7 trillion cycles, ~14-17 hours total execution, $487-904 at Boundless rates.** This represents a ~57x increase in compute over SmolLM2-135M. Based on the partial execution, this is the largest model ever loaded and executed inside a zkVM — a 1.54 billion parameter LLM processing a 500-token input with full causal attention.
+Extrapolating from the partial run confirms our projections: **~7 trillion cycles, ~14-17 hours total execution, ~$140 at Boundless rates ($0.02/B cycles).** This represents a ~57x increase in compute over SmolLM2-135M. Based on the partial execution, this is the largest model ever loaded and executed inside a zkVM — a 1.54 billion parameter LLM processing a 500-token input with full causal attention.
 
 The partial run validates three critical points:
 1. **Weight streaming works at scale**: 1.47 GB of weights loaded in 328ms via `env::read()`, with the freeing allocator keeping heap usage bounded
@@ -240,7 +240,7 @@ The guest program commits `(input_tokens, predicted_next_token)` to the journal,
 
 The scaling trajectory from 656K to 1.5B parameters demonstrates that **verifiable inference is feasible for real, capable language models**. The binding constraint is R0VM's 3 GB guest memory, not compute. With i8 quantization and weight streaming, models up to ~1.5B parameters fit with room to spare.
 
-The compute cost is high ($500-900 for Qwen2.5-1.5B) but finite, and will decrease as:
+The compute cost is high (~$140 for Qwen2.5-1.5B at $0.02/B cycles) but finite, and will decrease as:
 
 1. **Hardware acceleration**: RISC Zero's GPU provers and specialized hardware are actively improving
 2. **Proving optimizations**: Better proof composition, folding, and recursion reduce overhead
