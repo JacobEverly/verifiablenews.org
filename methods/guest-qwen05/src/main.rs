@@ -106,9 +106,33 @@ fn mod_p(x: u64) -> u64 {
     r
 }
 
+// Division-free mod P for i16 weights (|x| < 2^15 ≪ P, no reduction needed)
+#[inline(always)]
+fn i16_mod_p(x: i16) -> u64 {
+    if x >= 0 { x as u64 } else { (P as i64 + x as i64) as u64 }
+}
+
+// Division-free mod P for i32 activations (|x| < 2^31 ≤ P+1)
+#[inline(always)]
+fn i32_mod_p(x: i32) -> u64 {
+    let xi = x as i64;
+    if xi >= 0 {
+        if xi as u64 >= P { 0 } else { xi as u64 }
+    } else {
+        let r = xi + P as i64;
+        if r >= 0 { r as u64 } else { (r + P as i64) as u64 }
+    }
+}
+
+// Division-free mod P for i64 hints (uses bit manipulation via mod_p)
 #[inline(always)]
 fn i64_mod_p(x: i64) -> u64 {
-    x.rem_euclid(P as i64) as u64
+    if x >= 0 {
+        mod_p(x as u64)
+    } else {
+        let pos = mod_p((-x) as u64);
+        if pos == 0 { 0 } else { P - pos }
+    }
 }
 
 #[inline(always)]
@@ -175,7 +199,7 @@ fn freivalds_verify(
         let rt = r[t];
         let x_base = t * cols;
         for j in 0..cols {
-            let x_mod = i64_mod_p(input[x_base + j] as i64);
+            let x_mod = i32_mod_p(input[x_base + j]);
             xr[j] = add_mod_p(xr[j], mul_mod_p(x_mod, rt));
         }
     }
@@ -185,7 +209,7 @@ fn freivalds_verify(
         let mut sum = 0u64;
         let w_base = i * cols;
         for j in 0..cols {
-            let w_mod = i64_mod_p(weight[w_base + j] as i64);
+            let w_mod = i16_mod_p(weight[w_base + j]);
             sum = add_mod_p(sum, mul_mod_p(w_mod, xr[j]));
         }
         w_xr[i] = sum;

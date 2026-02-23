@@ -26,12 +26,55 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
-    "You are a neutral news summarizer. "
-    "Summarize the article factually in 2-3 paragraphs. "
-    "Note any biased framing."
+    "Summarize this news article. "
+    "State what happened, who is involved, and why it matters. "
+    "Use the names and facts from the article exactly as written."
 )
 
-MAX_ARTICLE_TOKENS = 200
+MAX_ARTICLE_TOKENS = 300
+
+
+def clean_article_text(text: str) -> str:
+    """Remove boilerplate, navigation, and sidebar junk from extracted article text."""
+    import re as _re
+
+    lines = text.split("\n")
+    cleaned = []
+
+    skip_patterns = [
+        r"^Recommended Stories",
+        r"^Related (Stories|Articles|Coverage)",
+        r"^list of \d+ items",
+        r"^- list \d+ of \d+",
+        r"^More (on|from|stories)",
+        r"^Also (read|watch|see)",
+        r"^Share (this|on|via)",
+        r"^(Follow|Subscribe|Sign up)",
+        r"^(Advertisement|Sponsored|Promoted)",
+        r"^(Tags|Topics|Categories):",
+        r"^(Photo|Image|Video) (credit|courtesy|caption)",
+        r"^Getty Images",
+        r"^(AP|Reuters|AFP) (Photo|file)",
+    ]
+    skip_re = _re.compile("|".join(skip_patterns), _re.IGNORECASE)
+
+    in_sidebar = False
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            in_sidebar = False
+            continue
+        if skip_re.match(stripped):
+            in_sidebar = True
+            continue
+        if in_sidebar and (stripped.startswith("-") or stripped.startswith("•")):
+            continue
+        in_sidebar = False
+        cleaned.append(stripped)
+
+    result = "\n".join(cleaned).strip()
+    return result if len(result) >= 50 else text.strip()
+
 
 # Lazy-loaded tokenizer
 _tokenizer = None
@@ -70,6 +113,9 @@ def format_chat_prompt(article_text: str) -> str:
 def prepare_tokens(article_text: str) -> list[int]:
     """Tokenize article text with chat template, truncating article to fit."""
     tokenizer = get_tokenizer()
+
+    # Clean boilerplate before tokenizing
+    article_text = clean_article_text(article_text)
 
     # Tokenize just the article to check length
     article_tokens = tokenizer.encode(article_text)

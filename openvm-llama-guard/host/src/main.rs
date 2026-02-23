@@ -184,6 +184,7 @@ fn matmul_i64(weight: &[i8], cols: usize, input: &[i32], output: &mut [i64], row
     }
 }
 
+#[allow(dead_code)]
 fn matmul_w8(weight: &[i8], cols: usize, input: &[i32], output: &mut [i32], rows: usize, scales: &[i32]) {
     for i in 0..rows {
         let mut sum: i64 = 0;
@@ -945,10 +946,17 @@ fn main() -> eyre::Result<()> {
     let elf = sdk.build(GuestOptions::default(), guest_path_str, &None, None)?;
     println!("Guest built successfully.");
 
-    println!("Executing guest...");
+    println!("Executing guest (metered)...");
     let start = Instant::now();
-    let output = sdk.execute(elf, stdin)?;
+    let (output, segments) = sdk.execute_metered(elf, stdin)?;
     let exec_time = start.elapsed();
+
+    // Compute metrics from segments
+    let total_insns: u64 = segments.iter().map(|s| s.num_insns).sum();
+    let total_cells: u64 = segments.iter().map(|s| {
+        s.trace_heights.iter().map(|&h| h as u64).sum::<u64>()
+    }).sum();
+    let num_segments = segments.len();
 
     // Decode 32-byte public values: [input_len, n_out, fnv_lo, fnv_hi, out_tok_0..3]
     let revealed: Vec<u32> = output.chunks_exact(4)
@@ -980,6 +988,13 @@ fn main() -> eyre::Result<()> {
 
     println!("\nExecution Complete:");
     println!("  Exec time:          {:?}", exec_time);
+    println!("  Segments:           {}", num_segments);
+    println!("  Total instructions: {:.2}B ({} total)", total_insns as f64 / 1e9, total_insns);
+    println!("  Total trace cells:  {:.2}B ({} total)", total_cells as f64 / 1e9, total_cells);
+    if num_segments > 0 {
+        let avg_insns = total_insns / num_segments as u64;
+        println!("  Avg insns/segment:  {:.2}M", avg_insns as f64 / 1e6);
+    }
     println!("  Proved input len:   {} tokens (expected {})", proved_input_len, num_input);
     println!("  Input hash:         0x{:08x}{:08x} [{}]",
         proved_hash_hi, proved_hash_lo,

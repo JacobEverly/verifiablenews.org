@@ -107,19 +107,77 @@ def extract_article(url: str) -> tuple[str, str]:
         log.error("Could not extract article text from %s", url)
         sys.exit(1)
 
-    body = body.strip()
+    body = clean_article_text(body.strip(), title)
     log.info("  Extracted %d chars, title: %s", len(body), title[:80])
     return title, body
+
+
+def clean_article_text(text: str, title: str = "") -> str:
+    """Remove boilerplate, navigation, and sidebar junk from extracted article text."""
+    lines = text.split("\n")
+    cleaned = []
+
+    skip_patterns = [
+        r"^Recommended Stories",
+        r"^Related (Stories|Articles|Coverage)",
+        r"^list of \d+ items",
+        r"^- list \d+ of \d+",
+        r"^More (on|from|stories)",
+        r"^Also (read|watch|see)",
+        r"^Share (this|on|via)",
+        r"^(Follow|Subscribe|Sign up)",
+        r"^(Advertisement|Sponsored|Promoted)",
+        r"^(Tags|Topics|Categories):",
+        r"^(Photo|Image|Video) (credit|courtesy|caption)",
+        r"^Getty Images",
+        r"^(AP|Reuters|AFP) (Photo|file)",
+        r"^\[[\d/]+\]$",  # pagination like [1/3]
+    ]
+    skip_re = re.compile("|".join(skip_patterns), re.IGNORECASE)
+
+    in_sidebar = False
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            in_sidebar = False
+            continue
+
+        # Skip sidebar/recommendation blocks
+        if skip_re.match(stripped):
+            in_sidebar = True
+            continue
+        if in_sidebar and (stripped.startswith("-") or stripped.startswith("•")):
+            continue
+        in_sidebar = False
+
+        # Skip duplicate title at start of body
+        if title and stripped == title and len(cleaned) == 0:
+            continue
+
+        # Skip very short lines that look like UI elements
+        if len(stripped) < 15 and any(
+            w in stripped.lower()
+            for w in ["share", "copy link", "save", "bookmark", "print", "email"]
+        ):
+            continue
+
+        cleaned.append(stripped)
+
+    result = "\n".join(cleaned).strip()
+    if len(result) < 50:
+        # Fallback to original if cleaning was too aggressive
+        return text.strip()
+    return result
 
 
 # ── Step 2: Tokenize ─────────────────────────────────────────────────
 
 SYSTEM_PROMPT = (
-    "You are a neutral news summarizer. "
-    "Summarize the article factually in 2-3 paragraphs. "
-    "Note any biased framing."
+    "Summarize this news article. "
+    "State what happened, who is involved, and why it matters. "
+    "Use the names and facts from the article exactly as written."
 )
-MAX_ARTICLE_TOKENS = 200
+MAX_ARTICLE_TOKENS = 300
 
 _tokenizer = None
 

@@ -224,27 +224,27 @@
       "sourceUrl": "https://www.aljazeera.com/news/2026/2/18/indian-university-faces-backlash-for-presenting-chinese-robot-as-its-own",
       "publishDate": "2026-02-18T22:11:07.000897+00:00",
       "bodyText": null,
-      "tokenCount": 240,
+      "tokenCount": 340,
       "createdAt": "2026-02-18T22:11:07.000897+00:00"
     },
     "summary": {
       "id": "50567a20-b924-40e4-8ce5-66afbc300033",
       "articleId": "bbc78606-58dd-40ca-9ef3-8c214dadff35",
-      "summaryText": "An Indian university faced backlash after one of its faculty members was caught misidentifying a Chinese robot as its own. The professor, identified as \"Unitree Go2, \" was presented as the Unitree robot by China's Unitree Robot Company. The university has been asked to leave the institution due to the incident.",
+      "summaryText": "Social media users identified the robot as the Unitree Go2, sold by China's Unitree. The university has faced backlash for a professor's false presentation of a Chinese robot dog at a major AI conference. The incident has drawn criticism and has cast an unflatteringly light on India's AI ambitions.",
       "modelName": "Qwen2.5-0.5B-Instruct",
       "status": "completed",
       "proof": {
         "cycleCount": 0,
-        "executionTimeSeconds": 8.187734167,
+        "executionTimeSeconds": 10.623038708,
         "segments": 0,
         "receiptHash": "0xdev",
-        "inputHash": "sha256:b87fb66267a38aad4d77497580d3c187448befbf8f3862fc2ca39740dae069fd",
+        "inputHash": "sha256:bcb2c0d27d4b2c38753c5a0ad8cd2ed8c966651f388d46126c44c7ccd87e67c9",
         "imageId": "qwen05-inference",
-        "journalHash": "0x196d8f4590b0ef40",
+        "journalHash": "0xc23d9514183b6e80",
         "devMode": true
       },
-      "createdAt": "2026-02-18T22:11:07.000897+00:00",
-      "completedAt": "2026-02-18T22:11:07.000897+00:00"
+      "createdAt": "2026-02-18T23:45:55.812884+00:00",
+      "completedAt": "2026-02-18T23:45:55.812884+00:00"
     }
   }
 ]

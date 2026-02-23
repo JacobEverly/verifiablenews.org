@@ -25,8 +25,10 @@ const ACT_SHIFT: i32 = 16;
 // Mersenne prime for Freivalds verification
 const P: u64 = (1u64 << 31) - 1;
 
-// EOS tokens for Llama-Guard-3
+// EOS tokens for Llama-Guard-3 (used by host for decode termination)
+#[allow(dead_code)]
 const EOS_EOT_ID: u32 = 128009;   // <|eot_id|>
+#[allow(dead_code)]
 const EOS_END_TEXT: u32 = 128001;  // <|end_of_text|>
 
 // ============================================================
@@ -582,7 +584,7 @@ fn main() {
 
     // Read final norm + restricted argmax data
     let final_norm = read_i32_vec();
-    let valid_token_count: u32 = read();
+    let _valid_token_count: u32 = read();
     let valid_tokens = read_u32_vec();
     let lm_head_restricted = read_i16_vec();
 
