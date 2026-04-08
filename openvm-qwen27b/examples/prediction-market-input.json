@@ -1,0 +1,11 @@
+{
+  "question": "Did the evidence in this article indicate that the event happened?",
+  "resolution_criteria": "Answer YES if the article clearly states the event happened. Answer NO if the article clearly states it did not happen. Answer UNKNOWN if the article is insufficient, contradictory, or does not resolve the question.",
+  "structured_criteria": "Use only the article content below. Do not rely on outside knowledge.",
+  "source": {
+    "url": "https://example.com/news-article",
+    "timestamp": "2026-04-08T00:00:00Z",
+    "content_hash": "replace-with-content-hash",
+    "content": "Replace this field with the article body used for the classification benchmark."
+  }
+}
