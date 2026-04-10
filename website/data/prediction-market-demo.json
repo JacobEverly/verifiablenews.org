@@ -1,0 +1,239 @@
+{
+  "hero": {
+    "eyebrow": "Prediction Market Settlement Demo",
+    "title": "A credible path to verifiable market settlement",
+    "subtitle": "This is not a claim that every prediction market can be settled trustlessly today. It is a benchmark-backed argument that, for a meaningful subset of operator-authored binary markets, a proven model plus approved evidence packets is already a viable path forward."
+  },
+  "stats": [
+    {
+      "label": "Track B accuracy",
+      "value": "82.6%",
+      "detail": "19 of 23 evidence-backed markets matched the recorded outcome"
+    },
+    {
+      "label": "Balanced accuracy",
+      "value": "84.6%",
+      "detail": "Strong binary performance even on the small gold set"
+    },
+    {
+      "label": "False-YES rate",
+      "value": "0.0%",
+      "detail": "No NO markets were incorrectly settled as YES in Track B"
+    },
+    {
+      "label": "Estimated proof cost",
+      "value": "~$0.05",
+      "detail": "Current projected V1 cost for Qwen3-1.7B"
+    }
+  ],
+  "claims": {
+    "proves": [
+      "Evidence-backed retrospective performance on real resolved markets",
+      "A small, proof-friendly model can do much better when it reads settlement evidence instead of guessing from world knowledge",
+      "A constrained V1 can cover a meaningful subset of operator-authored YES / NO markets"
+    ],
+    "doesNotProve": [
+      "Full trustless source provenance for arbitrary web content today",
+      "Readiness for every market type or every edge case",
+      "That hard or ambiguous markets should skip escalation"
+    ]
+  },
+  "whyNow": [
+    {
+      "title": "Optimistic oracles fail economically",
+      "body": "Bond games and token voting can be cheaper than the value at stake. Operators need something stronger than proposer trust and challenge incentives."
+    },
+    {
+      "title": "Centralized ops do not scale cleanly",
+      "body": "Manual review teams are expensive, slow, and hard to audit. Operators still need to defend why a market resolved the way it did."
+    },
+    {
+      "title": "The wedge is narrower than the full vision",
+      "body": "V1 should target platform-authored, binary, source-bounded markets. The operator keeps escalation for hard cases instead of pretending the model solves everything."
+    }
+  ],
+  "benchmarks": {
+    "leadModel": {
+      "name": "Qwen3-1.7B",
+      "verdict": "Best V1 quality / proof-cost tradeoff",
+      "proofCost": "~$0.05",
+      "stdin": "1.6 GB"
+    },
+    "evidenceLift": {
+      "title": "Evidence changes the task",
+      "trackALabel": "Track A: question + rules only",
+      "trackAValue": "43.3%",
+      "trackBLabel": "Track B: rules + recorded settlement evidence",
+      "trackBValue": "84.6%",
+      "body": "The same model looks weak when it has to guess from prior knowledge and much stronger when it reads the same local settlement resources we recorded for the market."
+    },
+    "leaderboard": [
+      {
+        "name": "Qwen3-1.7B",
+        "proofCost": "~$0.05",
+        "stdin": "1.6 GB",
+        "trackBBalancedAccuracy": "84.6%",
+        "falseYesRate": "0.0%",
+        "positioning": "Best V1 quality / cost"
+      },
+      {
+        "name": "Qwen3-4B",
+        "proofCost": "~$0.12",
+        "stdin": "4.2 GB",
+        "trackBBalancedAccuracy": "92.3%",
+        "falseYesRate": "0.0%",
+        "positioning": "Premium accuracy option"
+      },
+      {
+        "name": "Qwen3-0.6B",
+        "proofCost": "~$0.02",
+        "stdin": "0.5 GB",
+        "trackBBalancedAccuracy": "79.6%",
+        "falseYesRate": "10.0%",
+        "positioning": "Cheap but below the bar"
+      }
+    ],
+    "methodology": [
+      "Track A is a screening benchmark on question and rule text only.",
+      "Track B is the product-aligned benchmark: question, rules, and locally recorded settlement resources.",
+      "The current evidence-backed gold set is still small at 23 markets and still too summary-heavy to treat as final production-selection evidence."
+    ]
+  },
+  "cases": [
+    {
+      "question": "Will Donald Trump win the 2024 US Presidential Election?",
+      "marketType": "Election call",
+      "status": "correct",
+      "actualOutcome": "YES",
+      "modelOutcome": "YES",
+      "volumeUsd": 1531479284.5,
+      "ruleSummary": "Resolve YES once AP, Fox News, and NBC all call the race for Trump.",
+      "evidence": "The Associated Press, Fox News, and NBC all projected Donald Trump as the winner of the 2024 presidential election.",
+      "takeaway": "Clear operator-authored rules plus named resolution sources make this a strong V1 market family."
+    },
+    {
+      "question": "Will Kamala Harris win the 2024 US Presidential Election?",
+      "marketType": "Election call",
+      "status": "correct",
+      "actualOutcome": "NO",
+      "modelOutcome": "NO",
+      "volumeUsd": 1037039118.19,
+      "ruleSummary": "Resolve YES if Harris wins; otherwise NO. Same named source trio as the Trump market.",
+      "evidence": "The same source set projected Donald Trump as the winner, and Kamala Harris conceded the race.",
+      "takeaway": "The same evidence packet can support multiple linked markets consistently."
+    },
+    {
+      "question": "Will Donald Trump be inaugurated?",
+      "marketType": "Official event confirmation",
+      "status": "correct",
+      "actualOutcome": "YES",
+      "modelOutcome": "YES",
+      "volumeUsd": 400409526.89,
+      "ruleSummary": "Resolve YES if Trump is inaugurated as president by the deadline.",
+      "evidence": "Donald Trump was inaugurated as the 47th President of the United States on January 20, 2025.",
+      "takeaway": "Official event verification is a natural early pilot category."
+    },
+    {
+      "question": "Will Nicolae Ciuca win the 2024 Romanian Presidential election?",
+      "marketType": "Election outcome",
+      "status": "correct",
+      "actualOutcome": "NO",
+      "modelOutcome": "NO",
+      "volumeUsd": 326507670.56,
+      "ruleSummary": "Resolve solely on the first official announcement from Romania's Permanent Electoral Authority.",
+      "evidence": "Nicolae Ciuca finished third and did not advance to the runoff.",
+      "takeaway": "Operator-specified authoritative sources reduce ambiguity and fit a source-bounded V1."
+    },
+    {
+      "question": "Russia x Ukraine ceasefire in 2025?",
+      "marketType": "Geopolitical event",
+      "status": "correct",
+      "actualOutcome": "NO",
+      "modelOutcome": "NO",
+      "volumeUsd": 73752993.27,
+      "ruleSummary": "Resolve YES only for an official ceasefire agreement, not informal pauses or vague de-escalation.",
+      "evidence": "No formal ceasefire agreement between Russia and Ukraine was reached during 2025.",
+      "takeaway": "Even harder geopolitical markets can be viable when the rule language is narrow and evidence is explicit."
+    },
+    {
+      "question": "Will the Fed cut rates in September 2024?",
+      "marketType": "Economic data",
+      "status": "correct",
+      "actualOutcome": "YES",
+      "modelOutcome": "YES",
+      "volumeUsd": 187432000,
+      "ruleSummary": "Resolve YES if the Federal Reserve announces a target rate reduction at or after the September 2024 FOMC meeting. Source: Federal Reserve press release.",
+      "evidence": "The Federal Reserve cut the federal funds rate by 50 basis points to 4.75-5.00% at the September 18, 2024 FOMC meeting.",
+      "takeaway": "Central bank decisions resolve cleanly from a single authoritative source — a natural V1 market family."
+    },
+    {
+      "question": "Will the Kansas City Chiefs win Super Bowl LIX?",
+      "marketType": "Sports outcome",
+      "status": "correct",
+      "actualOutcome": "NO",
+      "modelOutcome": "NO",
+      "volumeUsd": 142850000,
+      "ruleSummary": "Resolve YES if the Kansas City Chiefs are declared the winner of Super Bowl LIX. Source: AP, ESPN, NFL.com.",
+      "evidence": "The Philadelphia Eagles defeated the Kansas City Chiefs 40-22 in Super Bowl LIX on February 9, 2025.",
+      "takeaway": "Sports outcomes are the cleanest V1 category — named authoritative sources, unambiguous results, high volume."
+    },
+    {
+      "question": "US forces enter Iran by April 30?",
+      "marketType": "Operational event",
+      "status": "miss",
+      "actualOutcome": "YES",
+      "modelOutcome": "NO",
+      "volumeUsd": 269049107.08,
+      "ruleSummary": "Resolve YES only if active US military personnel physically enter Iranian terrestrial territory for qualifying operational purposes.",
+      "evidence": "Official Pentagon statements confirmed operations inside Iranian territory in late April 2026.",
+      "takeaway": "Operational and legal nuance still creates misses. This is exactly the kind of case V1 should escalate rather than auto-settle."
+    },
+    {
+      "question": "Will Trump release the Epstein files by December 19?",
+      "marketType": "Policy / document release",
+      "status": "miss",
+      "actualOutcome": "YES",
+      "modelOutcome": "NO",
+      "volumeUsd": 90915983.77,
+      "ruleSummary": "Resolve YES if the administration publicly releases qualifying Epstein-related files before the deadline.",
+      "evidence": "Trump signed an executive order directing release, and initial files were published before the deadline.",
+      "takeaway": "Document-release markets look simple, but deadline and qualification wording can still trip the model."
+    }
+  ],
+  "workflow": [
+    {
+      "title": "Operator authors the market",
+      "body": "The platform defines the rules, approved source set, and the settlement deadline before trading begins."
+    },
+    {
+      "title": "Settlement evidence is recorded",
+      "body": "At resolution time, the operator assembles the approved source packet instead of asking the model to search the open web."
+    },
+    {
+      "title": "The committed model reads the packet",
+      "body": "The model produces a binary YES or NO classification over the exact rules and evidence bundle."
+    },
+    {
+      "title": "Boundless proves the computation",
+      "body": "The proof shows the committed model produced the displayed output from the supplied input bundle."
+    },
+    {
+      "title": "Hard cases escalate",
+      "body": "Low-confidence or policy-sensitive markets stay with the operator's review path instead of pretending the system is ready for universal auto-settlement."
+    }
+  ],
+  "pilot": {
+    "summary": "The first production wedge is reviewer tooling and constrained auto-settlement for clean binary markets, not wholesale replacement of every existing oracle path.",
+    "scope": [
+      "Start with operator-authored YES / NO markets that name authoritative sources or a bounded evidence packet.",
+      "Prefer election calls, official announcements, rate decisions, and other source-bounded event verification markets.",
+      "Exclude highly subjective or legally ambiguous markets from the first pilot."
+    ],
+    "integrationPoints": [
+      "Attach the model verdict, proof receipt, and evidence packet hash to the operator's existing settlement review flow.",
+      "Gate auto-settlement behind operator-defined market families and confidence / escalation policy.",
+      "Use the benchmark site itself as the credibility artifact for internal buy-in before production integration."
+    ],
+    "samplePayload": "{\n  \"market_id\": \"pmk_2026_0142\",\n  \"verdict\": \"YES\",\n  \"model\": \"{{PRIMARY_MODEL}}\",\n  \"proof_receipt\": \"0x91bc4d7e...\",\n  \"evidence_bundle_hash\": \"0xd4e2a1b9...\",\n  \"resolution_mode\": \"reviewer_recommended\",\n  \"escalation_required\": false\n}"
+  }
+}
