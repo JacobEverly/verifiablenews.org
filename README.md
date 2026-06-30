@@ -1,163 +1,147 @@
-# Verifiable Inference
+# Verifiable Prediction Market Settlement
 
-Cryptographically provable AI inference using [Boundless](https://boundless.xyz). Run real language models inside a zero-knowledge virtual machine and generate STARK proofs that the inference was executed correctly -- no trust required.
+This repository is a technical prototype for a more stable and efficient settlement mechanism for bounded prediction markets.
 
-**Live demo:** [website-five-eta-46.vercel.app](https://website-five-eta-46.vercel.app)
+The core claim is narrow: for operator-authored binary markets with explicit rules and approved settlement evidence, a committed model can produce a resolution recommendation, and a zero-knowledge proof can make that computation independently verifiable. The system is not an oracle for arbitrary real-world truth. It is a constrained settlement layer for markets where the platform can define the question, the evidence set, and the escalation policy before trading begins.
 
-## What This Is
+**Live demo:** [verifiable-settlement-demo.vercel.app](https://verifiable-settlement-demo.vercel.app)
 
-This project runs real transformer language models inside a RISC-V zero-knowledge VM (zkVM). Every operation -- every matmul, every attention head, every token prediction -- is recorded into a cryptographic execution trace. From that trace, a STARK proof is generated that anyone can verify in milliseconds.
+## Problem
 
-The proof guarantees three things:
-1. **Model identity** -- the specific model claimed is the one that actually ran
-2. **Input integrity** -- the input text matches the hash committed in the proof
-3. **Output integrity** -- the output is exactly what the model produced, unmodified
+Prediction markets rely on a final settlement step: deciding whether an event occurred and paying the correct side. This step is operationally expensive and adversarially sensitive.
 
-Nobody -- not even the operator -- can alter the output after the fact without invalidating the proof.
+Two common settlement models have different failure modes:
 
-## Demo: Verifiable AI News
+- **Optimistic oracle and bond games** can be manipulated when the value at stake exceeds the economic cost of influencing or challenging the oracle process.
+- **Centralized market operations teams** can resolve clean cases quickly, but their decisions are hard to audit, costly to scale, and brittle under public disputes.
 
-The `website/` directory contains a live demo that summarizes news articles using Qwen2.5-0.5B running inside the zkVM. Each summary comes with a cryptographic proof that the claimed model processed the claimed article and produced the displayed output. The website is built with Next.js and deployed to Vercel.
+Both mechanisms force operators to choose between speed, auditability, and manual judgment. A practical settlement system should make routine cases cheap and reproducible while preserving escalation for ambiguous cases.
 
-## Benchmarks
+## Proposed Mechanism
 
-| Model | Params | Input | Output | Cycles | Exec Time | Est. Cost |
-|-------|--------|-------|--------|--------|-----------|-----------|
-| TinyStories-656K | 656K | 1 | 1 | 6.8M | 56ms | <$0.01 |
-| SmolLM2-135M | 135M | 100 | 1 | 121B | ~909s | $2.42 |
-| SmolLM2-135M (Freivalds) | 135M | 100 | 1 | 26.9B | ~277s | $0.54 |
-| **Qwen2.5-0.5B (fully optimized)** | **494M** | **240** | **100** | **146.8B** | **~22 min** | **$2.94** |
-| **Llama-Guard-3-1B** (safety classifier) | **1,000M** | **211** | **2** | **79.7B** | **~15 min** | **$1.59** |
-| Qwen2.5-1.5B | 1.54B | 500 | -- | ~7-8T | ~14-17h | ~$140 |
+The prototype implements a bounded settlement workflow:
 
-Cost estimates assume Boundless proving at $0.02 per billion cycles.
+1. **Market definition.** The operator authors the market rules, source policy, deadline, and edge-case handling before trading begins.
+2. **Evidence packet.** At settlement time, the operator assembles an evidence packet from approved sources.
+3. **Committed inference.** A fixed model and fixed prompt classify the market as `YES` or `NO` using the market rules and evidence packet.
+4. **Proof of execution.** Boundless proves that the committed model executed over the committed input and produced the displayed output.
+5. **Settlement or escalation.** High-confidence, source-bounded cases can be settled or reviewed with a reproducible proof. Low-confidence, contradictory, or ambiguous cases escalate to the existing challenge or human review process.
 
-## How It Works
+The stability gain comes from making the resolution computation replayable and externally verifiable. The efficiency gain comes from narrowing human review to hard cases instead of asking a market operations team to re-litigate every routine outcome.
 
+## What the Proof Guarantees
+
+The proof binds three facts:
+
+- **Model identity:** the claimed model and configuration were used.
+- **Input integrity:** the model processed the committed market rules and evidence packet.
+- **Output integrity:** the displayed verdict is the exact output produced by that execution.
+
+This is a computation-integrity guarantee. It does not, by itself, prove that the evidence packet is complete, that the approved sources are correct, or that the market was well written. Those are product and protocol constraints that must be handled through source policy, market authoring, challenge periods, and escalation.
+
+## Evaluation
+
+The current retrospective benchmark tests whether small, proof-friendly models can classify real resolved markets when given market rules and settlement evidence.
+
+| Metric | Result | Interpretation |
+|---|---:|---|
+| Evidence-backed accuracy | 82.6% | 19 of 23 evaluated markets matched the recorded outcome |
+| Balanced accuracy | 84.6% | Performance remained strong across `YES` and `NO` cases in the small gold set |
+| False-YES rate | 0.0% | No `NO` market was incorrectly classified as `YES` in Track B |
+| Estimated proof cost | ~$0.05 | Projected V1 proving cost for the current Qwen3-1.7B candidate |
+
+The evidence-backed task is materially different from asking a model to infer the answer from the market question alone. In the current benchmark, Track A uses only question and rule text, while Track B includes the recorded settlement evidence. The model improves substantially once it reads the evidence packet, which supports the product thesis: V1 should be evidence-driven, not world-knowledge-driven.
+
+These results are not sufficient for production deployment. The gold set is small, the evidence packets are still curated, and the benchmark is intended to identify a credible pilot shape rather than certify a final oracle.
+
+## Appropriate V1 Scope
+
+The mechanism is designed for markets with bounded evidence and explicit resolution criteria:
+
+- elections with named reporting sources
+- sports outcomes with official league or data-provider sources
+- central-bank and macroeconomic data releases
+- official event confirmations
+- corporate or regulatory disclosures with named primary sources
+
+It is a poor fit for open-ended markets whose resolution depends on vague wording, informal social consensus, incomplete evidence, or subjective interpretation. Those markets should remain in reviewer or escalation mode.
+
+## Why This Is More Stable
+
+A stable settlement mechanism should not depend on opaque judgment or economically weak dispute games for every market. This design improves stability by:
+
+- committing the model, prompt, rules, and evidence input before or during settlement
+- making each recommendation reproducible by third parties
+- separating routine binary classification from ambiguous-case escalation
+- preserving a challenge path when the evidence is incomplete or the model output is disputed
+- allowing operators to audit settlement decisions after the fact
+
+The system does not remove governance or human judgment. It confines judgment to the parts of the process where judgment is actually required.
+
+## Why This Is More Efficient
+
+Manual settlement cost grows with market count, dispute volume, and public scrutiny. A proof-backed reviewer can reduce that load by giving operators a deterministic recommendation path for clear cases.
+
+Efficiency comes from three constraints:
+
+- **Binary-only settlement:** V1 produces `YES` or `NO`; uncertain cases escalate rather than becoming a third automated outcome.
+- **Approved evidence packets:** the model reads a bounded input prepared under platform policy instead of searching the open web.
+- **Proof-friendly models:** model selection is constrained by quality, proof cost, input size, and deterministic execution.
+
+The goal is not to replace all market operations. The goal is to make the common path cheaper, faster, and easier to defend.
+
+## Architecture
+
+```text
+Market rules and source policy
+        |
+        v
+Approved settlement evidence packet
+        |
+        v
+Committed model + deterministic prompt
+        |
+        v
+ZK-proved inference execution
+        |
+        v
+Binary recommendation
+        |
+        +--> settle or reviewer-confirm clear cases
+        |
+        +--> escalate low-confidence or disputed cases
 ```
-HOST (x86/ARM)
-  1. Load model weights from .bin files
-  2. Run native forward pass to generate Freivalds hints
-  3. Stream weights + hints into zkVM environment
-  4. Execute guest program inside R0VM
-  5. Generate STARK proof from execution trace
-          |
-          | env::read()
-          v
-GUEST (riscv32im, inside zkVM)
-  1. Read input tokens, weights, and Freivalds hints
-  2. Verify all matmuls via Freivalds algorithm
-  3. Run full transformer forward pass (24-30 layers)
-  4. Predict output tokens via verified argmax chain
-  5. Commit (input_hash, output_tokens, model_id) to journal
-          |
-          v
-VERIFIER (anyone)
-  Verify the STARK proof in milliseconds.
-  The receipt proves exactly what model ran, on what input,
-  and what output was produced.
-```
 
-## Project Structure
+Future versions can strengthen the evidence layer with cryptographic data provenance, such as web proofs or zkTLS attestations for source fetches. The current prototype should be read as a computation-integrity and operator-workflow artifact, not as a complete trustless data-provenance system.
 
-```
+## Repository Structure
+
+```text
 verifiable-inference/
-├── website/                       # Next.js frontend (Vercel demo)
-│   ├── src/app/                   #   Pages: homepage, article detail, about
-│   ├── src/components/            #   ArticleCard, ProofPanel, ProofBadge, etc.
-│   ├── src/lib/data.ts            #   Static data access layer
-│   └── data/articles.json         #   Pre-generated verified summaries
-│
-├── backend/                       # FastAPI backend for article ingestion
-│   ├── app/routers/               #   API routes: articles, summaries, feeds
-│   ├── app/services/              #   Inference orchestration, pipeline
-│   └── data/                      #   Article + summary storage (JSON)
-│
-├── host-qwen05-freivalds/         # Qwen2.5-0.5B host (Freivalds-optimized)
-│   └── src/main.rs                #   Native forward pass + hint generation
-├── host-qwen05/                   # Qwen2.5-0.5B host (baseline)
-├── host-freivalds/                # SmolLM2-135M host (Freivalds-optimized)
-├── host-qwen25/                   # Qwen2.5-1.5B host (weight streaming)
-├── host/                          # SmolLM2-135M host (baseline)
-│
-├── methods/
-│   ├── guest-qwen05-freivalds/    # Qwen2.5-0.5B guest (Freivalds verification)
-│   │   └── src/main.rs            #   24-layer Qwen2 forward pass, Freivalds-verified
-│   ├── guest-qwen05/              # Qwen2.5-0.5B guest (baseline)
-│   ├── guest-freivalds/           # SmolLM2-135M guest (Freivalds verification)
-│   ├── guest-qwen25/              # Qwen2.5-1.5B guest (weight streaming)
-│   ├── guest/                     # SmolLM2-135M guest (baseline)
-│   └── build.rs                   #   risc0_build::embed_methods()
-│
-├── model-qwen05/                  # Qwen2.5-0.5B tokenizer + config
-├── pipeline/                      # Article tokenization scripts
-├── convert_qwen05.py              # Qwen2.5-0.5B weight conversion
-├── convert_qwen05_i32.py          # Qwen2.5-0.5B i32 weight conversion
-└── Cargo.toml                     # Workspace root
+├── website/                  # Next.js demo for prediction-market settlement
+│   ├── data/                 # Demo data and retrospective market examples
+│   └── src/app/              # Demo pages, including /prediction-markets
+├── backend/                  # FastAPI service for ingestion and inference workflows
+├── scripts/                  # Benchmark, dataset, and model-evaluation utilities
+├── host-*                    # zkVM host programs for model execution
+├── methods/                  # zkVM guest programs
+├── model-*                   # Model tokenizer/config artifacts
+└── writeups/                 # Technical notes and use-case analysis
 ```
 
-## Technical Details
-
-### Integer Arithmetic
-
-The zkVM target is `riscv32im` -- integer and multiply instructions only, no hardware floating point. All models use **W8A32 quantization**: i8 weights (scale=64) with i32 activations (scale=256). Every operation (matmul, RMS norm, RoPE, softmax, SiLU, attention) is implemented in pure integer math. Accumulation uses i64 to prevent overflow in large matmuls.
-
-### Freivalds Optimization
-
-Matrix multiplication dominates zkVM cycle counts. The Freivalds optimization replaces direct computation with probabilistic verification:
-
-1. The **host** runs a native forward pass and produces pre-truncation i64 matmul results as "hints"
-2. The **guest** verifies each hint: instead of computing `Y = W * X`, it checks `W * (X * r) == Y * r (mod p)` for a random vector `r`
-3. Uses Mersenne prime `p = 2^31 - 1` for fast modular reduction
-4. Random vectors derived via Fiat-Shamir (FNV-1a hash of all hint data)
-5. Soundness error ~2^-31 per matmul
-
-For Qwen2.5-0.5B (240 input + 100 output tokens), the full optimized pipeline (Freivalds verification, W8A32 quantization, expert vocab argmax) runs in **146.8B cycles** -- a **~2.4x speedup** over naive execution.
-
-### Weight Streaming
-
-Models under ~200MB can compile weights directly into the guest binary. For larger models, weights are streamed from host to guest via `env::read()`, loaded layer-by-layer as needed.
-
-## Prerequisites
-
-- [Rust](https://rustup.rs/) (stable toolchain)
-- [RISC Zero toolchain](https://dev.risczero.com/api/zkvm/install) (`cargo install cargo-risczero && cargo risczero install`)
-- Python 3.8+ with `torch` and `safetensors` (for weight conversion)
-- Node.js 18+ (for the website)
-
-## Quick Start
-
-### Run the Demo Website Locally
+## Running the Demo
 
 ```bash
 cd website
 npm install
 npm run dev
-# Visit http://localhost:3000
 ```
 
-### Run Qwen2.5-0.5B Inference
+Then open `http://localhost:3000`.
 
-```bash
-# Convert weights from safetensors to binary format
-pip install torch safetensors
-python convert_qwen05.py
+## Status
 
-# Run in dev mode (fast, skips proof generation)
-RISC0_DEV_MODE=1 cargo run --release --bin host-qwen05-freivalds
-
-# Generate a real STARK proof
-cargo run --release --bin host-qwen05-freivalds -- --prove
-```
-
-### Run the Backend
-
-```bash
-cd backend
-pip install -r requirements.txt
-python run.py
-# API available at http://localhost:8000
-```
+This is a research prototype. It demonstrates a plausible settlement architecture and an initial retrospective evaluation. The remaining work before production use includes larger benchmark coverage, stricter evidence-packet construction, cryptographic source provenance, adversarial market-writing analysis, and operator integration design.
 
 ## License
 
